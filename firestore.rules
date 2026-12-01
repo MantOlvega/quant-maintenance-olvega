@@ -49,6 +49,13 @@ service cloud.firestore {
                  .hasOnly(['estado', 'fecha', 'completadoEn', 'realizadoPor', 'nok', 'nokAbiertos', 'scoreAuto', 'items']));
     }
 
+    // ---- Registro mínimo de RCA (el contenido solo va en el PDF) -------
+    match /rca/{id} {
+      allow read: if supervisor();
+      allow create: if active() && request.resource.data.usuario == me().usuario;
+      allow update, delete: if supervisor();
+    }
+
     // ---- Plan de acciones ----------------------------------------------
     match /acciones/{id} {
       allow read: if active();

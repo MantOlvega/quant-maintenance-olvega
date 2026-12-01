@@ -101,6 +101,8 @@ export async function crearFirebaseDB() {
       }
     },
 
+    async registrarRCA(r) { await fb.addDoc(col('rca'), r); },
+    async listarRCA(year) { return lista(fb.query(col('rca'), fb.where('fecha', '>=', `${year}-01-01`), fb.where('fecha', '<=', `${year}-12-31`))); },
     async listarAcciones() { return lista(col('acciones')); },
     async guardarAccion(a) {
       const { id, ...d } = a;
@@ -127,6 +129,10 @@ export function crearDemoDB() {
     { id: 'a2', item: 2, fechaApertura: '2026-11-24', problema: 'Estantería de tornillería sin identificar (Zona 1)', solucion: 'Etiquetar ubicaciones', quien: 'Rafael Nieto', fechaObjetivo: '2026-12-12', st: 'En curso', zona: 1 },
   ];
   let config = { email: '', whatsapp: '' };
+  const rcas = [
+    { rid: 'RCA-20261103-0815', nivel: 2, fecha: '2026-11-03', horas: 3.5, area: 'Envasadora', equipo: 'Envasadora', componente: 'Cinta de salida', modo: 'Desalineación', tecnico: 'David Ranea', usuario: 'dranea' },
+    { rid: 'RCA+-20261117-2240', nivel: 3, fecha: '2026-11-17', horas: 9.25, area: 'Sala compresores', equipo: 'Compresor GA 55VSD+FF', componente: 'Rodamiento motor', modo: 'Sobrecalentamiento', tecnico: 'Rafael Nieto', usuario: 'rnieto' },
+  ];
   let actual = null, cb = () => {};
 
   // Planificación de ejemplo: rotación de la Excel desde la semana 1 del año en curso.
@@ -178,6 +184,8 @@ export function crearDemoDB() {
     async borrarAsignacion(id) { asig.delete(id); },
     async completarAsignacion(id, d) { Object.assign(asig.get(id), copia(d)); },
     async guardarLote(l) { l.forEach(a => this.guardarAsignacion(a)); },
+    async registrarRCA(r) { rcas.push(copia(r)); },
+    async listarRCA(y) { return delay(copia(rcas.filter(r => (r.fecha || '').startsWith(String(y))))); },
     async listarAcciones() { return delay(copia(acciones)); },
     async guardarAccion(a) {
       if (a.id) { acciones = acciones.map(x => x.id === a.id ? copia(a) : x); return a.id; }

@@ -5,7 +5,7 @@ import { cargarImagen, fmtDate, fmtDateTime, rangoSemana, pad2, weeksInYear } fr
 import { ZONAS, REGISTRO, ESCALA, MESES } from './data.js';
 import { APP_NOMBRE } from './config.js';
 
-const C = {
+export const C = {
   azul: [0, 44, 95], verde: [0, 196, 107], rojo: [245, 63, 91], amarillo: [255, 220, 65],
   gris: [77, 79, 83], grisM: [173, 175, 175], grisL: [224, 225, 221], negro: [38, 39, 41],
   verdeSuave: [214, 245, 229], rojoSuave: [253, 222, 227], amarilloSuave: [255, 245, 200],
@@ -13,6 +13,7 @@ const C = {
 const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
 
 let LOGOS = null;
+export const logos = () => LOGOS;
 export async function precargarLogos() {
   if (LOGOS) return LOGOS;
   const [quant, tgt, olvega] = await Promise.all(['img/quant-logo-hd.png', 'img/tgt.png', 'img/olvega.png'].map(cargarImagen));
@@ -20,14 +21,14 @@ export async function precargarLogos() {
   return LOGOS;
 }
 
-function nuevoDoc(orientacion) {
+export function nuevoDoc(orientacion) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: orientacion, unit: 'mm', format: 'a4', compress: true });
   doc.setFont('helvetica', 'normal');
   return doc;
 }
 
-function logo(doc, img, x, y, alto) {
+export function logo(doc, img, x, y, alto) {
   const ancho = alto * img.w / img.h;
   doc.addImage(img.data, 'PNG', x, y, ancho, alto, undefined, 'FAST');
   return ancho;
@@ -42,7 +43,7 @@ function cabecera(doc, titulo, subtitulo) {
   doc.setTextColor(...C.negro); doc.setFont('helvetica', 'normal');
 }
 
-function pies(doc, texto) {
+export function pies(doc, texto) {
   const n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++) {
     doc.setPage(i);
@@ -55,7 +56,7 @@ function pies(doc, texto) {
   }
 }
 
-const aArchivo = (doc, nombre) => new File([doc.output('blob')], nombre, { type: 'application/pdf' });
+export const aArchivo = (doc, nombre) => new File([doc.output('blob')], nombre, { type: 'application/pdf' });
 
 // --------------------------------------------------------------- CHECKLIST 5S
 export async function pdfChecklist({ zonaId, year, week, tecnico, fecha, respuestas, comentarios, fotosComentario, score }) {

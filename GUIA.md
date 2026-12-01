@@ -139,6 +139,20 @@ Menú **Supervisor** → **Planificación**:
 - **Android (Chrome):** abrir la dirección → menú ⋮ → **Añadir a pantalla de inicio** / **Instalar aplicación**.
 - **iPhone (Safari):** abrir la dirección → botón **Compartir** → **Añadir a pantalla de inicio**.
 
+## RCA · Análisis de causa raíz (desde v1.2)
+
+Menú inferior **RCA**. El técnico indica inicio y fin del paro y la app propone el nivel según los umbrales de la planta:
+
+| Tiempo de paro | Nivel | Formulario |
+|---|---|---|
+| < umbral RCA (2 h por defecto) | 1 · Orden de trabajo | No obligatorio. Se puede hacer un RCA voluntario. |
+| ≥ umbral RCA y < umbral RCA+ | 2 · RCA | 5 pasos: datos, problema (un objeto + un defecto), 5 porqués, acciones, conclusión. |
+| ≥ umbral RCA+ (8 h por defecto) | 3 · RCA+ | 8 pasos en 4 fases: Planificar (proyecto, función, evidencias 5P), Hacer (Ishikawa 6M, 5 porqués y verificación, causas raíz y acciones), Revisar (+1/+2/+4/+8/+26 semanas), Actuar (estandarización). |
+
+Ayudas dentro del formulario: textos de la formación PPI, las 48 preguntas de orientación (Quién/Qué/Dónde/Cuándo/Por qué/Cómo) seleccionadas por fase, sugerencias según el modo de falla, avisos (respuestas “no sé”, culpar a personas, menos de 3 porqués, solo raíz física, causas raíz sin acción) y una conclusión redactada automáticamente con indicador de calidad.
+
+**Exportar PDF y enviar** genera el PDF con las fotos de cada apartado. **Finalizar** borra el contenido del móvil. En Firebase solo queda un registro mínimo (fecha, nivel, horas, área, equipo, componente, modo de falla, técnico) para la pestaña **Supervisor → RCA**, donde se ajustan los umbrales, el coste de parada (€/h) y se ve el Pareto de horas por equipo.
+
 ## Uso diario (técnicos)
 
 - **5S:** al entrar ven sus checklists pendientes. Solo se habilita el más antiguo. OK/NOK en cada punto, acción correctora obligatoria si NOK, casilla ST si ya está subsanado, 📷 para fotos (van al anexo del PDF). **Guardar y generar PDF** → marca el 5S como realizado en el calendario → **Enviar PDF** abre el menú del móvil para elegir WhatsApp o correo → **Finalizar** borra los datos del formulario.
