@@ -56,11 +56,19 @@ export async function crearFirebaseDB() {
       return s.exists();
     },
     async crearPrimerSupervisor({ nombre, usuario, pass }) {
-      const cred = await fb.createUserWithEmailAndPassword(auth, emailDe(usuario), pass);
-      const b = fb.writeBatch(fs);
-      b.set(ref('users', cred.user.uid), { nombre, usuario: usuario.toLowerCase(), rol: 'supervisor', activo: true, telefono: '', email: '' });
-      b.set(ref('config', 'init'), { creado: new Date().toISOString(), por: cred.user.uid });
-      await b.commit();
+      // Se crea con una instancia secundaria para que la app principal no
+      // intente leer el perfil antes de que exista (condición de carrera).
+      const sec = fb.initializeApp(FIREBASE_CONFIG, 'inicial-' + Date.now());
+      try {
+        const sa = fb.getAuth(sec), sfs = fb.getFirestore(sec);
+        const cred = await fb.createUserWithEmailAndPassword(sa, emailDe(usuario), pass);
+        const b = fb.writeBatch(sfs);
+        b.set(fb.doc(sfs, 'users', cred.user.uid), { nombre, usuario: usuario.toLowerCase(), rol: 'supervisor', activo: true, telefono: '', email: '' });
+        b.set(fb.doc(sfs, 'config', 'init'), { creado: new Date().toISOString(), por: cred.user.uid });
+        await b.commit();
+        await fb.signOut(sa);
+      } finally { await fb.deleteApp(sec); }
+      await fb.signInWithEmailAndPassword(auth, emailDe(usuario), pass);
     },
     async listarUsuarios() { return (await lista(col('users'))).map(u => ({ uid: u.id, ...u })); },
     async crearUsuario({ nombre, usuario, pass, rol, telefono, email }) {

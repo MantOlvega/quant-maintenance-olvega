@@ -144,7 +144,17 @@ Menú **Supervisor** → **Planificación**:
 - **5S:** al entrar ven sus checklists pendientes. Solo se habilita el más antiguo. OK/NOK en cada punto, acción correctora obligatoria si NOK, casilla ST si ya está subsanado, 📷 para fotos (van al anexo del PDF). **Guardar y generar PDF** → marca el 5S como realizado en el calendario → **Enviar PDF** abre el menú del móvil para elegir WhatsApp o correo → **Finalizar** borra los datos del formulario.
 - **Registro diario:** marcar Conforme / No conforme en cada punto (botón “Marcar todo conforme” por sala), valores medidos, observaciones (obligatorias si No conforme). La casilla **Día de producción** activa Fabricación, Saladero, Envasadora y Encajado (si no, salen como N/A). **Concluir** → PDF de 2 páginas → enviar → **Finalizar** borra el formulario.
 
+## Problemas frecuentes
+
+| Síntoma | Causa / solución |
+|---|---|
+| El supervisor no ve dónde crear usuarios | Menú inferior **Supervisor** → botón **Usuarios** (cuadrícula de 4 botones arriba). Arriba a la derecha debe poner “Supervisor”; si pone “Técnico”, en Firebase → Firestore → colección `users` → documento de esa persona, el campo `rol` debe ser `supervisor`. |
+| Cambios subidos a GitHub que no aparecen | Esperar 2–10 min (caché de GitHub Pages) y cerrar/abrir la app o recargar con Ctrl+F5. |
+| Se pierde lo rellenado al cambiar de pestaña | Desde la v1.1 no se pierde: los formularios se conservan hasta Finalizar o Cancelar. |
+
 ## Actualizar la app más adelante
+
+**Importante:** al subir una versión nueva, **no sustituir `js/config.js`** (contiene los datos de su Firebase).
 
 Editar o subir los archivos en GitHub (Add file → Upload files, misma ruta) y hacer Commit. Los móviles reciben la versión nueva en 1–2 minutos (si no, cerrar y abrir la app). Para nuevas funciones (“a posteriori”), se añaden nuevas pestañas en `js/app.js` sin tocar Firebase.
 
@@ -153,6 +163,6 @@ Editar o subir los archivos en GitHub (Add file → Upload files, misma ruta) y 
 | Tema | Detalle |
 |---|---|
 | Enviar el PDF “adjunto” | Funciona con el botón **Enviar PDF** en Android (Chrome) e iPhone (Safari iOS 15+). En PC o navegadores sin esa función: **Descargar PDF** y adjuntarlo a mano; los botones “WhatsApp/Correo al supervisor” solo envían el texto. |
-| Datos del formulario | Se guardan solo en memoria. Si el móvil cierra el navegador (por ejemplo, por falta de memoria al abrir la cámara) se pierde lo rellenado. |
+| Datos del formulario | Mientras se rellena, se guarda un borrador solo en el móvil (no en Firebase). Si el sistema cierra o recarga la app, al volver a entrar se recupera. El borrador se borra al pulsar Finalizar, Cancelar, Borrar formulario o Cerrar sesión, y como máximo a las 12 h. |
 | Sin conexión | Hace falta internet para entrar y para marcar el 5S como realizado. El PDF se genera en el móvil. |
 | Coste | Plan gratuito Spark de Firebase: 50.000 lecturas/día y 20.000 escrituras/día; el uso previsto es muy inferior. |

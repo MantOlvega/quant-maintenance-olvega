@@ -6,9 +6,21 @@ import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuari
 import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js';
 import { h, toast, confirmar, isoWeek, weeksInYear, weekKey, asigId, rangoSemana, pad2, fmtDate, fmtDateTime,
   todayISO, comprimirFoto, monthOfWeek } from './utils.js';
+import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js';
 import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js';
 
-const S = { db: null, user: null, sucio: false, form: null, registro: null, envio: {} };
+const S = { db: null, user: null, sucioC: false, sucioR: false, form: null, registro: null, envio: {} };
+// Borradores (ver borrador.js): se guardan en el móvil mientras se rellena.
+const kC = () => `check:${S.user.usuario}`, kR = () => `reg:${S.user.usuario}`;
+const sucioC = () => { S.sucioC = true; guardarDiferido(kC(), () => S.form); };
+const sucioR = () => { S.sucioR = true; guardarDiferido(kR(), () => S.registro); };
+function limpiarC() { if (S.user) { cancelarDiferido(kC()); borrarBorrador(kC()); } S.form = null; S.sucioC = false; }
+function limpiarR() { if (S.user) { cancelarDiferido(kR()); borrarBorrador(kR()); } S.registro = null; S.sucioR = false; }
+const RUTA_KEY = 'qmo_ruta';
+function recordarRuta(r) { try { localStorage.setItem(RUTA_KEY, JSON.stringify({ r, ts: Date.now() })); } catch { } }
+function rutaRecordada() {
+  try { const v = JSON.parse(localStorage.getItem(RUTA_KEY)); return v && Date.now() - v.ts < 12 * 3600e3 ? v.r : null; } catch { return null; }
+}
 const $view = () => document.getElementById('view');
 const zona = id => ZONAS.find(z => z.id === id);
 const esSup = () => S.user?.rol === 'supervisor';
@@ -29,14 +41,22 @@ async function iniciar() {
   S.db.onAuth(async (perfil, err) => {
     S.user = perfil;
     pintarUsuarioTop();
-    if (!perfil) { S.form = null; S.registro = null; S.sucio = false; mostrarNav(false); pintar(await vistaLogin(err)); return; }
+    if (!perfil) { S.form = null; S.registro = null; S.sucioC = S.sucioR = false; mostrarNav(false); pintar(await vistaLogin(err)); return; }
     try { S.envio = await S.db.leerConfig(); } catch { S.envio = {}; }
     precargarLogos().catch(() => {});
     mostrarNav(true);
-    if (!location.hash || location.hash === '#/login') location.hash = '#/5s'; else enrutar();
+    // Recuperar formularios sin terminar (si la app se recargó o el sistema la cerró)
+    const [bc, br] = await Promise.all([leerBorrador(kC()), leerBorrador(kR())]);
+    if (bc && !S.form) { S.form = bc; S.sucioC = true; }
+    if (br && !S.registro) { S.registro = br; S.sucioR = true; }
+    if (bc || br) toast('Se ha recuperado un formulario sin terminar', 'ok', 4000);
+    if (!location.hash || location.hash === '#/login' || location.hash === '#') {
+      const destino = bc ? `#/5s/check/${bc.id}` : br ? '#/registro' : (rutaRecordada() || '#/5s');
+      navegar(destino);
+    } else enrutar();
   });
   window.addEventListener('hashchange', enrutar);
-  window.addEventListener('beforeunload', e => { if (S.sucio) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (S.sucioC || S.sucioR) { e.preventDefault(); e.returnValue = ''; } });
 }
 
 const kids = (...c) => c.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false);
@@ -71,12 +91,9 @@ let rutaAnterior = '';
 async function enrutar() {
   if (!S.user) return;
   const r = location.hash || '#/5s';
-  // Aviso si se abandona un formulario a medio rellenar
-  if (S.sucio && rutaAnterior && r !== rutaAnterior) {
-    if (!confirmar('Hay datos sin guardar en el formulario. Si sale se perderán. ¿Salir?')) { history.replaceState(null, '', rutaAnterior); return; }
-    S.sucio = false; S.form = null; S.registro = null;
-  }
+  // Cambiar de pestaña NO borra los formularios: siguen en memoria hasta Finalizar / Cancelar.
   rutaAnterior = r;
+  recordarRuta(r);
   marcarNav();
   pintar(h('div', { class: 'cargando' }, 'Cargando…'));
   try {
@@ -144,7 +161,7 @@ function vistaPrimerSupervisor() {
       if (!n.value.trim() || !usuarioValido(usr)) return err.textContent = 'Nombre obligatorio. Usuario: 3-30 caracteres a-z, 0-9, punto, guion.';
       if (p.value.length < 6 || p.value !== p2.value) return err.textContent = 'Las contraseñas no coinciden o tienen menos de 6 caracteres.';
       e.target.disabled = true;
-      try { await S.db.crearPrimerSupervisor({ nombre: n.value.trim(), usuario: usr, pass: p.value }); location.reload(); }
+      try { await S.db.crearPrimerSupervisor({ nombre: n.value.trim(), usuario: usr, pass: p.value }); }
       catch (x) { err.textContent = mensajeError(x); e.target.disabled = false; }
     } }, 'Crear y entrar'), err,
     h('button', { class: 'btn-sec btn-bloque', onclick: async () => pintar(await vistaLogin()) }, 'Volver'));
@@ -177,7 +194,7 @@ async function vista5S() {
           modo === 'pend' ? h('span', { class: 'etq ' + (vencida ? 'mal' : 'aviso') }, vencida ? 'Atrasado' : 'Esta semana') : null,
           modo === 'hecha' ? h('span', { class: 'etq ok' }, `Realizado ${fmtDate(a.fecha)}`) : null,
           modo === 'fut' ? h('span', { class: 'etq' }, 'Planificado') : null),
-        modo === 'pend' ? h('button', { disabled: !habilitada, onclick: () => location.hash = `#/5s/check/${a.id}` }, 'Rellenar') : null),
+        modo === 'pend' ? h('button', { disabled: !habilitada, onclick: () => location.hash = `#/5s/check/${a.id}` }, S.form?.id === a.id ? 'Continuar' : 'Rellenar') : null),
       modo === 'pend' && !habilitada ? h('div', { class: 'muted', style: { marginTop: '6px' } }, `Primero debe completar el 5S de la semana W${pad2(pend[0].week)}/${pend[0].year}.`) : null);
   };
 
@@ -194,6 +211,7 @@ async function vista5S() {
 async function vistaChecklist(id) {
   const mias = await S.db.asignacionesUsuario(S.user.usuario);
   const a = mias.find(x => x.id === id);
+  if (!a || a.estado !== 'pendiente') { if (S.form?.id === id) limpiarC(); }
   if (!a) return h('div', { class: 'card error' }, 'Checklist no encontrado o no asignado a este usuario.');
   if (a.estado !== 'pendiente') return h('div', { class: 'card' }, 'Este checklist ya no está pendiente.');
   const kHoy = weekKey(hoy().year, hoy().week);
@@ -202,7 +220,7 @@ async function vistaChecklist(id) {
   if (weekKey(a.year, a.week) > kHoy || weekKey(a.year, a.week) !== min) return h('div', { class: 'card error' }, 'Hay un checklist más antiguo abierto. Complételo primero.');
 
   const z = zona(a.zona);
-  if (!S.form || S.form.id !== id) S.form = { id, respuestas: {}, comentarios: '', fotosComentario: [] };
+  if (!S.form || S.form.id !== id) { limpiarC(); S.form = { id, respuestas: {}, comentarios: '', fotosComentario: [] }; }
   const F = S.form;
   const total = z.secciones.reduce((n, s) => n + s.items.length, 0);
   const barra = h('div', {}), txtProg = h('div', { class: 'muted' });
@@ -219,20 +237,20 @@ async function vistaChecklist(id) {
       caja.className = 'pregunta ' + (r.estado === 'OK' ? 'ok' : r.estado === 'NOK' ? 'nok' : '');
       const inputFoto = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'hidden', onchange: async e => {
         for (const f of e.target.files) { try { r.fotos.push(await comprimirFoto(f)); } catch { toast('No se pudo leer la foto', 'error'); } }
-        S.sucio = true; pintarCaja();
+        sucioC(); pintarCaja();
       } });
       rc(caja, 
         h('div', { class: 'texto' }, texto),
         h('div', { class: 'seg' },
-          h('button', { class: r.estado === 'OK' ? 'sel-ok' : '', onclick: () => { r.estado = 'OK'; S.sucio = true; pintarCaja(); actualizarProg(); } }, 'OK'),
-          h('button', { class: r.estado === 'NOK' ? 'sel-nok' : '', onclick: () => { r.estado = 'NOK'; S.sucio = true; pintarCaja(); actualizarProg(); } }, 'NOK'),
+          h('button', { class: r.estado === 'OK' ? 'sel-ok' : '', onclick: () => { r.estado = 'OK'; sucioC(); pintarCaja(); actualizarProg(); } }, 'OK'),
+          h('button', { class: r.estado === 'NOK' ? 'sel-nok' : '', onclick: () => { r.estado = 'NOK'; sucioC(); pintarCaja(); actualizarProg(); } }, 'NOK'),
           h('button', { class: 'foto-btn', title: 'Hacer foto', onclick: () => inputFoto.click() }, '📷'), inputFoto),
         r.estado === 'NOK' ? h('div', {},
           h('label', {}, 'Acción correctora *'),
-          h('textarea', { rows: 2, value: r.accion, oninput: e => { r.accion = e.target.value; S.sucio = true; } }),
-          h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.st, onchange: e => { r.st = e.target.checked; S.sucio = true; } }), 'ST: deficiencia subsanada (cerrada)')) : null,
+          h('textarea', { rows: 2, value: r.accion, oninput: e => { r.accion = e.target.value; sucioC(); } }),
+          h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.st, onchange: e => { r.st = e.target.checked; sucioC(); } }), 'ST: deficiencia subsanada (cerrada)')) : null,
         r.fotos.length ? h('div', { class: 'fotos' }, r.fotos.map((f, i) => h('div', { class: 'th' }, h('img', { src: f.data }),
-          h('button', { class: 'del', onclick: () => { r.fotos.splice(i, 1); pintarCaja(); } }, '×')))) : null);
+          h('button', { class: 'del', onclick: () => { r.fotos.splice(i, 1); sucioC(); pintarCaja(); } }, '×')))) : null);
     };
     pintarCaja();
     return caja;
@@ -240,11 +258,11 @@ async function vistaChecklist(id) {
 
   const fotosCom = h('div', { class: 'fotos' });
   const pintarFotosCom = () => rc(fotosCom, ...F.fotosComentario.map((f, i) => h('div', { class: 'th' }, h('img', { src: f.data }),
-    h('button', { class: 'del', onclick: () => { F.fotosComentario.splice(i, 1); pintarFotosCom(); } }, '×'))));
+    h('button', { class: 'del', onclick: () => { F.fotosComentario.splice(i, 1); sucioC(); pintarFotosCom(); } }, '×'))));
   pintarFotosCom();
   const inputFotoCom = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'hidden', onchange: async e => {
     for (const f of e.target.files) { try { F.fotosComentario.push(await comprimirFoto(f)); } catch { } }
-    S.sucio = true; pintarFotosCom();
+    sucioC(); pintarFotosCom();
   } });
   const err = h('div', { class: 'error' });
   const btnGuardar = h('button', { class: 'btn-verde btn-bloque', onclick: () => guardarChecklist(a, z, err, btnGuardar) }, 'Guardar y generar PDF');
@@ -258,10 +276,14 @@ async function vistaChecklist(id) {
     z.secciones.map((s, si) => [h('div', { class: 'seccion-tit' }, s.titulo), s.items.map((q, ii) => bloquePregunta(si, ii, q))]),
     h('div', { class: 'seccion-tit' }, 'COMENTARIOS, RED TAGS Y OPORTUNIDADES DE MEJORA'),
     h('div', { class: 'pregunta' },
-      h('textarea', { rows: 4, value: F.comentarios, placeholder: 'Opcional', oninput: e => { F.comentarios = e.target.value; S.sucio = true; } }),
+      h('textarea', { rows: 4, value: F.comentarios, placeholder: 'Opcional', oninput: e => { F.comentarios = e.target.value; sucioC(); } }),
       h('button', { class: 'btn-sec btn-peq', style: { marginTop: '8px' }, onclick: () => inputFotoCom.click() }, '📷 Añadir foto'), inputFotoCom, fotosCom),
     btnGuardar, err,
-    h('button', { class: 'btn-sec btn-bloque', onclick: () => { location.hash = '#/5s'; } }, 'Cancelar'));
+    h('button', { class: 'btn-sec btn-bloque', onclick: () => {
+      if (S.sucioC && !confirmar('¿Cancelar el checklist? Se borrarán las respuestas y fotos.')) return;
+      limpiarC(); navegar('#/5s');
+    } }, 'Cancelar'),
+    h('p', { class: 'muted', style: { textAlign: 'center' } }, 'Puede cambiar de pestaña: lo rellenado se conserva hasta Guardar o Cancelar.'));
   actualizarProg();
   return vista;
 }
@@ -302,11 +324,12 @@ async function guardarChecklist(a, z, err, btn) {
     btn.disabled = false; btn.textContent = 'Reintentar registro';
     return;
   }
-  S.sucio = false;
+  // El 5S ya consta como realizado: el borrador deja de ser necesario.
+  cancelarDiferido(kC()); borrarBorrador(kC()); S.sucioC = false;
   pintar(vistaCompartir(archivo, {
     asunto: `5S Zona ${z.id} – W${pad2(a.week)}/${a.year} – ${S.user.nombre}`,
     texto: `Checklist 5S Zona ${z.id} (${z.nombre}), semana W${pad2(a.week)}/${a.year}. Realizado por ${S.user.nombre} el ${fmtDate(new Date())}. Resultado: ${score.ok} OK, ${score.nok} NOK (${score.nokAbiertos} abiertos).`,
-    alFinalizar: () => { S.form = null; navegar('#/5s'); },
+    alFinalizar: () => { limpiarC(); navegar('#/5s'); },
     textoFin: 'Finalizar (se borran los datos del formulario)',
   }));
 }
@@ -344,7 +367,7 @@ function nuevoRegistro() {
 function vistaRegistro() {
   if (!S.registro) S.registro = nuevoRegistro();
   const R = S.registro;
-  const marcar = () => { S.sucio = true; };
+  const marcar = sucioR;
   const contadores = [];
   const actualizarCnt = () => contadores.forEach(f => f());
 
@@ -394,7 +417,7 @@ function vistaRegistro() {
     h('div', { class: 'card' }, h('label', {}, 'Observaciones generales'),
       h('textarea', { value: R.obsGenerales, oninput: e => { R.obsGenerales = e.target.value; marcar(); } })),
     btn, err,
-    h('button', { class: 'btn-sec btn-bloque', onclick: () => { if (confirmar('¿Borrar todos los datos del registro?')) { S.registro = null; S.sucio = false; pintar(vistaRegistro()); } } }, 'Borrar formulario'));
+    h('button', { class: 'btn-sec btn-bloque', onclick: () => { if (confirmar('¿Borrar todos los datos del registro?')) { limpiarR(); pintar(vistaRegistro()); } } }, 'Borrar formulario'));
 }
 
 async function concluirRegistro(err, btn) {
@@ -414,11 +437,10 @@ async function concluirRegistro(err, btn) {
   try {
     const archivo = await pdfRegistro({ fecha: R.fecha, tecnico: S.user.nombre, produccion: R.produccion, respuestas: R.respuestas, obsGenerales: R.obsGenerales });
     const nc = Object.values(R.respuestas).filter(r => r.estado === 'NC').length;
-    S.sucio = false;
     pintar(vistaCompartir(archivo, {
       asunto: `Registro diario mantenimiento ${fmtDate(R.fecha)} – ${S.user.nombre}`,
       texto: `Registro diario de mantenimiento del ${fmtDate(R.fecha)} realizado por ${S.user.nombre}. No conformes: ${nc}.`,
-      alFinalizar: () => { S.registro = null; navegar('#/registro'); },
+      alFinalizar: () => { limpiarR(); navegar('#/registro'); },
       textoFin: 'Finalizar (se borran los datos del formulario)',
     }));
   } catch (e) { console.error(e); err.textContent = 'Error al generar el PDF: ' + e.message; btn.disabled = false; btn.textContent = 'Concluir y generar PDF'; }
@@ -439,7 +461,11 @@ function vistaCuenta() {
         try { await S.db.cambiarPassword(a.value, n.value); toast('Contraseña cambiada'); a.value = n.value = n2.value = ''; }
         catch (e) { err.textContent = mensajeError(e); }
       } }, 'Cambiar'), err),
-    h('button', { class: 'btn-rojo btn-bloque', onclick: async () => { if (S.sucio && !confirmar('Hay datos sin guardar. ¿Cerrar sesión?')) return; S.sucio = false; await S.db.logout(); location.hash = ''; } }, 'Cerrar sesión'),
+    h('button', { class: 'btn-rojo btn-bloque', onclick: async () => {
+      if ((S.sucioC || S.sucioR) && !confirmar('Hay formularios sin terminar. Al cerrar sesión se borrarán. ¿Continuar?')) return;
+      limpiarC(); limpiarR(); try { localStorage.removeItem(RUTA_KEY); } catch { }
+      await S.db.logout(); location.hash = '';
+    } }, 'Cerrar sesión'),
     h('p', { class: 'muted', style: { textAlign: 'center', marginTop: '16px' } }, `${APP_NOMBRE} · v${APP_VERSION} · ${S.db.modo === 'demo' ? 'modo demostración' : 'Firebase'}`));
 }
 
