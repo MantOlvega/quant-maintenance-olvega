@@ -1,0 +1,196 @@
+// =====================================================================
+//  Capa de datos. Dos implementaciones con la misma interfaz:
+//   - FirebaseDB : producción (Firebase Authentication + Cloud Firestore)
+//   - DemoDB     : en memoria, para probar la app sin Firebase (?demo=1)
+//  Solo se guardan: usuarios, planificación/estado de cada 5S,
+//  plan de acciones y datos de envío. Las respuestas de los checklists,
+//  las fotos y el registro diario NO se guardan (solo van en el PDF).
+// =====================================================================
+import { FIREBASE_CONFIG, DOMINIO_USUARIOS } from './config.js';
+import { asigId, isoWeek, weeksInYear } from './utils.js';
+import { GRUPOS_ROTACION } from './data.js';
+
+const emailDe = u => `${u.trim().toLowerCase()}@${DOMINIO_USUARIOS}`;
+export const usuarioValido = u => /^[a-z0-9._-]{3,30}$/.test(u);
+
+export function firebaseConfigurado() {
+  return FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith('PEGAR');
+}
+
+// ------------------------------------------------------------------ Firebase
+export async function crearFirebaseDB() {
+  const fb = await import('../lib/firebase.js');
+  const app = fb.initializeApp(FIREBASE_CONFIG);
+  const auth = fb.getAuth(app);
+  const fs = fb.getFirestore(app);
+  const col = n => fb.collection(fs, n);
+  const ref = (n, id) => fb.doc(fs, n, id);
+  const lista = async q => (await fb.getDocs(q)).docs.map(d => ({ id: d.id, ...d.data() }));
+
+  async function perfil(uid) {
+    const s = await fb.getDoc(ref('users', uid));
+    return s.exists() ? { uid, ...s.data() } : null;
+  }
+
+  return {
+    modo: 'firebase',
+    onAuth(cb) {
+      fb.onAuthStateChanged(auth, async user => {
+        if (!user) return cb(null);
+        try {
+          const p = await perfil(user.uid);
+          if (!p || p.activo === false) { await fb.signOut(auth); return cb(null, 'Usuario sin acceso o desactivado.'); }
+          cb(p);
+        } catch (e) { cb(null, 'Sin permiso para leer el perfil: ' + e.message); }
+      });
+    },
+    async login(usuario, pass) { await fb.signInWithEmailAndPassword(auth, emailDe(usuario), pass); },
+    async logout() { await fb.signOut(auth); },
+    async cambiarPassword(actual, nueva) {
+      const u = auth.currentUser;
+      await fb.reauthenticateWithCredential(u, fb.EmailAuthProvider.credential(u.email, actual));
+      await fb.updatePassword(u, nueva);
+    },
+    async inicializado() {
+      const s = await fb.getDoc(ref('config', 'init'));
+      return s.exists();
+    },
+    async crearPrimerSupervisor({ nombre, usuario, pass }) {
+      const cred = await fb.createUserWithEmailAndPassword(auth, emailDe(usuario), pass);
+      const b = fb.writeBatch(fs);
+      b.set(ref('users', cred.user.uid), { nombre, usuario: usuario.toLowerCase(), rol: 'supervisor', activo: true, telefono: '', email: '' });
+      b.set(ref('config', 'init'), { creado: new Date().toISOString(), por: cred.user.uid });
+      await b.commit();
+    },
+    async listarUsuarios() { return (await lista(col('users'))).map(u => ({ uid: u.id, ...u })); },
+    async crearUsuario({ nombre, usuario, pass, rol, telefono, email }) {
+      // App secundaria: crear la cuenta sin cerrar la sesión del supervisor.
+      const sec = fb.initializeApp(FIREBASE_CONFIG, 'alta-' + Date.now());
+      try {
+        const sa = fb.getAuth(sec);
+        const cred = await fb.createUserWithEmailAndPassword(sa, emailDe(usuario), pass);
+        await fb.setDoc(ref('users', cred.user.uid), { nombre, usuario: usuario.toLowerCase(), rol, activo: true, telefono: telefono || '', email: email || '' });
+        await fb.signOut(sa);
+        // Si el usuario se volvió a crear (contraseña olvidada), se desactiva el perfil antiguo.
+        const previos = await lista(fb.query(col('users'), fb.where('usuario', '==', usuario.toLowerCase())));
+        for (const p of previos) if (p.id !== cred.user.uid) await fb.updateDoc(ref('users', p.id), { activo: false, reemplazado: true });
+      } finally { await fb.deleteApp(sec); }
+    },
+    async actualizarUsuario(uid, datos) { await fb.updateDoc(ref('users', uid), datos); },
+    async leerConfig() { const s = await fb.getDoc(ref('config', 'envio')); return s.exists() ? s.data() : {}; },
+    async guardarConfig(d) { await fb.setDoc(ref('config', 'envio'), d, { merge: true }); },
+
+    async asignacionesAnio(year) { return lista(fb.query(col('asignaciones'), fb.where('year', '==', year))); },
+    async asignacionesUsuario(usuario) { return lista(fb.query(col('asignaciones'), fb.where('usuario', '==', usuario))); },
+    async guardarAsignacion(a) { const id = asigId(a.year, a.week, a.zona); await fb.setDoc(ref('asignaciones', id), a, { merge: true }); return id; },
+    async borrarAsignacion(id) { await fb.deleteDoc(ref('asignaciones', id)); },
+    async completarAsignacion(id, datos) { await fb.updateDoc(ref('asignaciones', id), datos); },
+    async guardarLote(asigs) {
+      for (let i = 0; i < asigs.length; i += 400) {
+        const b = fb.writeBatch(fs);
+        asigs.slice(i, i + 400).forEach(a => b.set(ref('asignaciones', asigId(a.year, a.week, a.zona)), a, { merge: true }));
+        await b.commit();
+      }
+    },
+
+    async listarAcciones() { return lista(col('acciones')); },
+    async guardarAccion(a) {
+      const { id, ...d } = a;
+      if (id) { await fb.setDoc(ref('acciones', id), d); return id; }
+      return (await fb.addDoc(col('acciones'), d)).id;
+    },
+    async borrarAccion(id) { await fb.deleteDoc(ref('acciones', id)); },
+  };
+}
+
+// ------------------------------------------------------------------ Demo
+export function crearDemoDB() {
+  const users = [
+    { uid: 'u0', nombre: 'Supervisor Demo', usuario: 'supervisor', rol: 'supervisor', activo: true, telefono: '', email: '' },
+    { uid: 'u1', nombre: 'Javier Lumbreras', usuario: 'jlumbreras', rol: 'tecnico', activo: true },
+    { uid: 'u2', nombre: 'Francisco Soriano', usuario: 'fsoriano', rol: 'tecnico', activo: true },
+    { uid: 'u3', nombre: 'Rafael Nieto', usuario: 'rnieto', rol: 'tecnico', activo: true },
+    { uid: 'u4', nombre: 'David Ranea', usuario: 'dranea', rol: 'tecnico', activo: true },
+  ];
+  const pass = { supervisor: 'demo', jlumbreras: 'demo', fsoriano: 'demo', rnieto: 'demo', dranea: 'demo' };
+  const asig = new Map();
+  let acciones = [
+    { id: 'a1', item: 1, fechaApertura: '2026-11-10', problema: 'Bidón de aceite hidráulico por debajo de 1/4 (Zona 5)', solucion: 'Pedir reposición a almacén', quien: 'Francisco Soriano', fechaObjetivo: '2026-11-20', st: 'Cerrada', zona: 5 },
+    { id: 'a2', item: 2, fechaApertura: '2026-11-24', problema: 'Estantería de tornillería sin identificar (Zona 1)', solucion: 'Etiquetar ubicaciones', quien: 'Rafael Nieto', fechaObjetivo: '2026-12-12', st: 'En curso', zona: 1 },
+  ];
+  let config = { email: '', whatsapp: '' };
+  let actual = null, cb = () => {};
+
+  // Planificación de ejemplo: rotación de la Excel desde la semana 1 del año en curso.
+  const { year, week } = isoWeek();
+  const tecs = users.filter(u => u.rol === 'tecnico');
+  for (let w = 1; w <= Math.min(weeksInYear(year), week + 4); w++) {
+    GRUPOS_ROTACION.forEach((grupo, gi) => {
+      const t = tecs[(gi + w - 1) % tecs.length];
+      grupo.forEach(z => {
+        const a = { year, week: w, zona: z, usuario: t.usuario, tecnico: t.nombre, estado: 'pendiente' };
+        // Histórico simulado (determinista) para que las estadísticas muestren datos.
+        if (w < week - 1) {
+          const r = (w * 7 + z * 3) % 10;
+          if (r === 0) a.estado = 'no_realizado';
+          else Object.assign(a, { estado: 'realizado', fecha: `${year}-01-01`, realizadoPor: t.nombre, nok: r < 3 ? 2 : 0, nokAbiertos: r < 2 ? 1 : 0, scoreAuto: r < 2 ? 1 : 2 });
+        }
+        asig.set(asigId(year, w, z), a);
+      });
+    });
+  }
+  const copia = o => JSON.parse(JSON.stringify(o));
+  const delay = v => new Promise(r => setTimeout(() => r(v), 60));
+
+  return {
+    modo: 'demo',
+    onAuth(f) { cb = f; setTimeout(() => cb(actual), 0); },
+    async login(u, p) {
+      const us = users.find(x => x.usuario === u.trim().toLowerCase());
+      if (!us || pass[us.usuario] !== p) throw { code: 'auth/invalid-credential' };
+      if (us.activo === false) throw { code: 'auth/user-disabled' };
+      actual = us; cb(copia(us));
+    },
+    async logout() { actual = null; cb(null); },
+    async cambiarPassword(a, n) { if (pass[actual.usuario] !== a) throw { code: 'auth/wrong-password' }; pass[actual.usuario] = n; },
+    async inicializado() { return true; },
+    async crearPrimerSupervisor() {},
+    async listarUsuarios() { return delay(copia(users)); },
+    async crearUsuario(d) {
+      if (users.some(u => u.usuario === d.usuario)) throw { code: 'auth/email-already-in-use' };
+      users.push({ uid: 'u' + Date.now(), nombre: d.nombre, usuario: d.usuario, rol: d.rol, activo: true, telefono: d.telefono || '', email: d.email || '' });
+      pass[d.usuario] = d.pass;
+    },
+    async actualizarUsuario(uid, d) { Object.assign(users.find(u => u.uid === uid), d); },
+    async leerConfig() { return copia(config); },
+    async guardarConfig(d) { config = { ...config, ...d }; },
+    async asignacionesAnio(y) { return delay([...asig.entries()].filter(([, a]) => a.year === y).map(([id, a]) => ({ id, ...copia(a) }))); },
+    async asignacionesUsuario(u) { return delay([...asig.entries()].filter(([, a]) => a.usuario === u).map(([id, a]) => ({ id, ...copia(a) }))); },
+    async guardarAsignacion(a) { const id = asigId(a.year, a.week, a.zona); asig.set(id, { ...(asig.get(id) || {}), ...copia(a) }); return id; },
+    async borrarAsignacion(id) { asig.delete(id); },
+    async completarAsignacion(id, d) { Object.assign(asig.get(id), copia(d)); },
+    async guardarLote(l) { l.forEach(a => this.guardarAsignacion(a)); },
+    async listarAcciones() { return delay(copia(acciones)); },
+    async guardarAccion(a) {
+      if (a.id) { acciones = acciones.map(x => x.id === a.id ? copia(a) : x); return a.id; }
+      const id = 'a' + Date.now(); acciones.push({ ...copia(a), id }); return id;
+    },
+    async borrarAccion(id) { acciones = acciones.filter(a => a.id !== id); },
+  };
+}
+
+export function mensajeError(e) {
+  const c = e?.code || '';
+  const m = {
+    'auth/invalid-credential': 'Usuario o contraseña incorrectos.',
+    'auth/wrong-password': 'Contraseña incorrecta.',
+    'auth/user-not-found': 'Usuario no encontrado.',
+    'auth/user-disabled': 'Usuario desactivado.',
+    'auth/email-already-in-use': 'Ese nombre de usuario ya existe.',
+    'auth/weak-password': 'La contraseña debe tener al menos 6 caracteres.',
+    'auth/too-many-requests': 'Demasiados intentos. Espere unos minutos.',
+    'auth/network-request-failed': 'Sin conexión a internet.',
+    'permission-denied': 'Sin permiso para esta operación.',
+  };
+  return m[c] || e?.message || String(e);
+}

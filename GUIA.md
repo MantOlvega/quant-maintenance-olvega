@@ -1,0 +1,158 @@
+# Quant Maintenance - Olvega · Guía de instalación paso a paso
+
+Tiempo estimado: 45–60 min. Necesario: un PC con Chrome o Edge, la cuenta de GitHub **MantOlvega** y una cuenta de Google (para Firebase).
+
+Cómo está montada la app:
+
+| Parte | Dónde vive | Qué guarda |
+|---|---|---|
+| La aplicación (pantallas, PDF) | GitHub Pages (gratis) | Nada; solo los archivos de la app |
+| Usuarios y contraseñas | Firebase Authentication (gratis) | Usuario + contraseña cifrada |
+| Planificación y estado de los 5S, plan de acciones | Firebase Firestore (gratis) | Semana, zona, técnico, realizado sí/no, puntuación, nº de NOK |
+| Respuestas, fotos y registro diario | **No se guardan** | Solo existen en el PDF que se envía |
+
+---
+
+## PASO 1 · Crear el repositorio en GitHub
+
+1. Entre en https://github.com con la cuenta **MantOlvega** (la pantalla de su captura).
+2. Arriba a la derecha pulse el botón **`+`** → **New repository**.
+3. Rellene:
+   - **Repository name:** `quant-maintenance-olvega`
+     (si prefiere `5S`, la dirección final será `https://mantolvega.github.io/5S/`).
+   - **Description:** `Quant Maintenance - Olvega`
+   - Marque **Public** (GitHub Pages gratuito exige repositorio público; el código no contiene datos ni contraseñas, la seguridad la dan las reglas de Firebase).
+   - Marque **Add a README file**.
+4. Pulse **Create repository**.
+
+## PASO 2 · Subir los archivos de la app
+
+1. Descomprima en el PC el archivo `quant-maintenance-olvega.zip`.
+2. En la página del repositorio pulse **Add file** → **Upload files**.
+3. Abra la carpeta descomprimida, seleccione **todo su contenido** (carpetas `css`, `img`, `js`, `lib` y los archivos `index.html`, `manifest.json`, `firestore.rules`, `GUIA.md`, `.nojekyll`) y arrástrelo a la zona de subida.
+   - Si `.nojekyll` no aparece (archivo oculto), no pasa nada.
+   - Compruebe en la lista que se ven las rutas `js/app.js`, `lib/firebase.js`, etc. Si las carpetas no se subieron, use Chrome/Edge (Firefox no sube carpetas arrastradas).
+4. Abajo, en **Commit changes**, escriba `Versión 1.0` y pulse **Commit changes**.
+
+## PASO 3 · Activar GitHub Pages
+
+1. En el repositorio: **Settings** (pestaña superior) → menú izquierdo **Pages**.
+2. En **Build and deployment** → **Source**: `Deploy from a branch`.
+3. **Branch**: `main` y carpeta `/ (root)` → **Save**.
+4. Espere 1–3 minutos y recargue la página: aparecerá **Your site is live at**
+   `https://mantolvega.github.io/quant-maintenance-olvega/`
+5. Abra esa dirección: debe salir la pantalla de Quant con el aviso “La aplicación aún no está conectada a Firebase”. El botón **Probar en modo demostración** ya funciona (usuarios `supervisor` / `jlumbreras`, contraseña `demo`; nada se guarda).
+
+## PASO 4 · Crear el proyecto Firebase
+
+1. Entre en https://console.firebase.google.com con una cuenta de Google de la empresa (recomendado: una cuenta genérica de mantenimiento, no personal).
+2. **Crear un proyecto** → nombre `quant-maintenance-olvega` → puede desactivar Google Analytics → **Crear proyecto**.
+3. En la página del proyecto pulse el icono **`</>`** (Web) para registrar una app:
+   - Apodo: `Quant Maintenance - Olvega`
+   - **No** marque Firebase Hosting.
+   - Pulse **Registrar app**.
+4. Aparece un bloque `const firebaseConfig = { apiKey: "...", authDomain: "...", ... }`. **Déjelo abierto o cópielo a un bloc de notas**: se usa en el paso 7.
+
+## PASO 5 · Activar el inicio de sesión (Authentication)
+
+1. Menú izquierdo **Compilación / Build** → **Authentication** → **Comenzar**.
+2. Pestaña **Sign-in method** → **Correo electrónico/contraseña** → activar el primer interruptor → **Guardar**.
+3. Pestaña **Configuración / Settings** → **Dominios autorizados** → **Agregar dominio** → `mantolvega.github.io` → **Agregar**.
+
+## PASO 6 · Crear la base de datos (Firestore) y sus reglas
+
+1. Menú izquierdo **Firestore Database** → **Crear base de datos**.
+2. Ubicación: `eur3 (europe-west)` (no se puede cambiar después) → **Siguiente**.
+3. Elija **Iniciar en modo de producción** → **Crear**.
+4. Pestaña **Reglas**: borre todo el texto, abra el archivo `firestore.rules` del repositorio (o del zip), copie **todo** su contenido, péguelo y pulse **Publicar**.
+
+## PASO 7 · Conectar la app con Firebase
+
+1. En GitHub, dentro del repositorio, abra `js` → `config.js` → icono del lápiz (**Edit this file**).
+2. Sustituya cada `"PEGAR_AQUI"` por el valor correspondiente del paso 4. Ejemplo:
+   ```js
+   export const FIREBASE_CONFIG = {
+     apiKey: "AIzaSy...",
+     authDomain: "quant-maintenance-olvega.firebaseapp.com",
+     projectId: "quant-maintenance-olvega",
+     storageBucket: "quant-maintenance-olvega.firebasestorage.app",
+     messagingSenderId: "123456789012",
+     appId: "1:123456789012:web:abc123..."
+   };
+   ```
+   Mantenga comillas y comas. No cambie `DOMINIO_USUARIOS`.
+3. **Commit changes** → **Commit changes**.
+4. Espere 1–2 minutos y abra de nuevo la dirección de la app (si sigue el aviso, recargue con Ctrl+F5).
+
+## PASO 8 · Crear el primer supervisor
+
+1. En la pantalla de entrada aparece **Configuración inicial** → **Crear primer supervisor**.
+2. Rellene nombre (`Rodrigo Souza`), usuario (`rsouza`) y contraseña (mín. 6 caracteres) → **Crear y entrar**.
+3. Esta opción desaparece después: solo se puede usar una vez. El resto de usuarios se crean desde la propia app.
+
+## PASO 9 · Registrar los técnicos y supervisores existentes
+
+Con la sesión del supervisor: menú inferior **Supervisor** → pestaña **Usuarios** → **Añadir técnico o supervisor**. Para cada persona:
+
+| Campo | Qué poner |
+|---|---|
+| Nombre y apellidos | Tal como debe salir en el PDF |
+| Usuario | Minúsculas, sin espacios ni tildes (3–30 caracteres: letras, números, punto, guion) |
+| Contraseña inicial | Mín. 6 caracteres; la persona la cambia luego en **Cuenta** |
+| Rol | Técnico o Supervisor |
+| Teléfono / correo | Opcional (informativo) |
+
+Personal que figura en las Excel de calendario (propuesta de usuario; revise nombres antes de crearlos):
+
+| Nombre en la Excel | Usuario propuesto | Rol |
+|---|---|---|
+| Javier Lumbreras | `jlumbreras` | Técnico |
+| Francisco Soriano | `fsoriano` | Técnico |
+| Rafel Nieto (¿Rafael?) | `rnieto` | Técnico |
+| David Ranea | `dranea` | Técnico |
+| Alberto Puyuelo | `apuyuelo` | Técnico |
+| Rodrigo Souza | `rsouza` | Supervisor (creado en el paso 8) |
+
+Entregue a cada uno: dirección de la app + usuario + contraseña inicial.
+
+En la misma pestaña, apartado **Destino de los envíos**, ponga el correo y el WhatsApp del supervisor (WhatsApp con prefijo, solo números, ej. `34600111222`) → **Guardar**.
+
+**Bajas:** botón **Desactivar** (no se borra el histórico; el usuario ya no puede entrar).
+
+**Contraseña olvidada:** Firebase no permite que la app cambie la contraseña de otra persona. Procedimiento:
+1. Firebase → Authentication → Usuarios → buscar `usuario@olvega-quant.app` → menú ⋮ → **Eliminar cuenta**.
+2. En la app → Usuarios → crear de nuevo con **el mismo usuario** y una contraseña nueva. La planificación y el histórico se conservan (van ligados al nombre de usuario); el perfil antiguo queda desactivado automáticamente.
+
+## PASO 10 · Planificar los 5S
+
+Menú **Supervisor** → **Planificación**:
+- **Semana a semana:** flechas ◀ ▶, y en cada zona elegir el técnico. Se guarda al momento.
+- **Copiar rotación de la semana anterior:** asigna la semana mostrada rotando un puesto (mismo patrón que `CALENDARIO 5s`: el técnico de Zona 3 pasa a Zonas 1+2, el de Zonas 4+6 pasa a Zona 3, etc.).
+- **Generar rotación automática:** elegir quién hace cada grupo de zonas (1+2, 3, 4+6, 5) en la semana inicial y el nº de semanas.
+- **Vista anual:** tabla de todas las semanas con las iniciales del técnico y el color del estado.
+- **Cerrar sin realizar:** en semanas pasadas abiertas. Puntúa 0 y libera al técnico (mientras exista un 5S antiguo abierto, la app no le deja hacer uno más nuevo).
+- **Reabrir:** devuelve un 5S realizado o cerrado a pendiente.
+- **Puntuación:** automática (2 = todo OK o NOK con ST cerrada; 1 = algún NOK con ST abierta; 0 = no realizado). El supervisor puede cambiarla en el desplegable.
+
+## PASO 11 · Instalar la app en los móviles
+
+- **Android (Chrome):** abrir la dirección → menú ⋮ → **Añadir a pantalla de inicio** / **Instalar aplicación**.
+- **iPhone (Safari):** abrir la dirección → botón **Compartir** → **Añadir a pantalla de inicio**.
+
+## Uso diario (técnicos)
+
+- **5S:** al entrar ven sus checklists pendientes. Solo se habilita el más antiguo. OK/NOK en cada punto, acción correctora obligatoria si NOK, casilla ST si ya está subsanado, 📷 para fotos (van al anexo del PDF). **Guardar y generar PDF** → marca el 5S como realizado en el calendario → **Enviar PDF** abre el menú del móvil para elegir WhatsApp o correo → **Finalizar** borra los datos del formulario.
+- **Registro diario:** marcar Conforme / No conforme en cada punto (botón “Marcar todo conforme” por sala), valores medidos, observaciones (obligatorias si No conforme). La casilla **Día de producción** activa Fabricación, Saladero, Envasadora y Encajado (si no, salen como N/A). **Concluir** → PDF de 2 páginas → enviar → **Finalizar** borra el formulario.
+
+## Actualizar la app más adelante
+
+Editar o subir los archivos en GitHub (Add file → Upload files, misma ruta) y hacer Commit. Los móviles reciben la versión nueva en 1–2 minutos (si no, cerrar y abrir la app). Para nuevas funciones (“a posteriori”), se añaden nuevas pestañas en `js/app.js` sin tocar Firebase.
+
+## Límites conocidos
+
+| Tema | Detalle |
+|---|---|
+| Enviar el PDF “adjunto” | Funciona con el botón **Enviar PDF** en Android (Chrome) e iPhone (Safari iOS 15+). En PC o navegadores sin esa función: **Descargar PDF** y adjuntarlo a mano; los botones “WhatsApp/Correo al supervisor” solo envían el texto. |
+| Datos del formulario | Se guardan solo en memoria. Si el móvil cierra el navegador (por ejemplo, por falta de memoria al abrir la cámara) se pierde lo rellenado. |
+| Sin conexión | Hace falta internet para entrar y para marcar el 5S como realizado. El PDF se genera en el móvil. |
+| Coste | Plan gratuito Spark de Firebase: 50.000 lecturas/día y 20.000 escrituras/día; el uso previsto es muy inferior. |
