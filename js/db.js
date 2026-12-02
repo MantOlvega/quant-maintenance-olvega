@@ -102,6 +102,24 @@ export async function crearFirebaseDB() {
     },
 
     async registrarRCA(r) { await fb.addDoc(col('rca'), r); },
+    // ---- Solicitudes de material
+    async leerListasSol() { const d = await fb.getDoc(ref('config', 'listasSolicitud')); return d.exists() ? d.data() : {}; },
+    async crearSolicitud(sol, fotos) {
+      const r = fb.doc(col('solicitudes'));
+      await fb.setDoc(r, sol);
+      for (const f of fotos) await fb.addDoc(fb.collection(fs, 'solicitudes', r.id, 'fotos'), f);
+      return r.id;
+    },
+    async actualizarSolicitud(id, datos) { await fb.updateDoc(ref('solicitudes', id), datos); },
+    async leerSolicitud(id) { const d = await fb.getDoc(ref('solicitudes', id)); return d.exists() ? { id, ...d.data() } : null; },
+    async solicitudesUsuario(usuario) { return lista(fb.query(col('solicitudes'), fb.where('usuario', '==', usuario))); },
+    async solicitudesPorEstado(estados) { return lista(fb.query(col('solicitudes'), fb.where('estado', 'in', estados))); },
+    async fotosSolicitud(id) { return lista(fb.collection(fs, 'solicitudes', id, 'fotos')); },
+    async borrarFotosSolicitud(id) {
+      const l = await lista(fb.collection(fs, 'solicitudes', id, 'fotos'));
+      for (const f of l) await fb.deleteDoc(fb.doc(fs, 'solicitudes', id, 'fotos', f.id));
+      return l.length;
+    },
     async listarRCA(year) { return lista(fb.query(col('rca'), fb.where('fecha', '>=', `${year}-01-01`), fb.where('fecha', '<=', `${year}-12-31`))); },
     async listarAcciones() { return lista(col('acciones')); },
     async guardarAccion(a) {
@@ -129,6 +147,11 @@ export function crearDemoDB() {
     { id: 'a2', item: 2, fechaApertura: '2026-11-24', problema: 'Estantería de tornillería sin identificar (Zona 1)', solucion: 'Etiquetar ubicaciones', quien: 'Rafael Nieto', fechaObjetivo: '2026-12-12', st: 'En curso', zona: 1 },
   ];
   let config = { email: '', whatsapp: '' };
+  const sols = new Map(), fotosSol = new Map();
+  sols.set('s1', { codigo: 'APP-261201-0915-A1B2', creado: '2026-12-01T09:15:00.000Z', usuario: 'fsoriano', tecnico: 'Francisco Soriano', prioridad: 'Alta',
+    tipoSol: 'OT/ID', ot: '', otPendiente: true, tipoCompra: 'Correctivo', cc: '', equipo: 'LLENADORA', obs: 'Para el cambio de mañana',
+    lineas: [{ descripcion: 'RODAMIENTO 6205-2RS C3', referencia: '6205-2RSH/C3', proveedor: 'SKF', cantidad: 2, unidad: 'UND', cantAlm: '', nFotos: 0 }],
+    estado: 'pendiente', nFotos: 0 });
   const rcas = [
     { rid: 'RCA-20261103-0815', nivel: 2, fecha: '2026-11-03', horas: 3.5, area: 'Envasadora', equipo: 'Envasadora', componente: 'Cinta de salida', modo: 'Desalineación', tecnico: 'David Ranea', usuario: 'dranea' },
     { rid: 'RCA+-20261117-2240', nivel: 3, fecha: '2026-11-17', horas: 9.25, area: 'Sala compresores', equipo: 'Compresor GA 55VSD+FF', componente: 'Rodamiento motor', modo: 'Sobrecalentamiento', tecnico: 'Rafael Nieto', usuario: 'rnieto' },
@@ -185,6 +208,14 @@ export function crearDemoDB() {
     async completarAsignacion(id, d) { Object.assign(asig.get(id), copia(d)); },
     async guardarLote(l) { l.forEach(a => this.guardarAsignacion(a)); },
     async registrarRCA(r) { rcas.push(copia(r)); },
+    async leerListasSol() { return {}; },
+    async crearSolicitud(sol, fotos) { const id = 's' + Date.now(); sols.set(id, copia(sol)); fotosSol.set(id, copia(fotos)); return id; },
+    async actualizarSolicitud(id, d) { Object.assign(sols.get(id), copia(d)); },
+    async leerSolicitud(id) { return sols.has(id) ? { id, ...copia(sols.get(id)) } : null; },
+    async solicitudesUsuario(u) { return delay([...sols.entries()].filter(([, s]) => s.usuario === u).map(([id, s]) => ({ id, ...copia(s) }))); },
+    async solicitudesPorEstado(e) { return delay([...sols.entries()].filter(([, s]) => e.includes(s.estado)).map(([id, s]) => ({ id, ...copia(s) }))); },
+    async fotosSolicitud(id) { return delay(copia(fotosSol.get(id) || [])); },
+    async borrarFotosSolicitud(id) { const n = (fotosSol.get(id) || []).length; fotosSol.delete(id); return n; },
     async listarRCA(y) { return delay(copia(rcas.filter(r => (r.fecha || '').startsWith(String(y))))); },
     async listarAcciones() { return delay(copia(acciones)); },
     async guardarAccion(a) {

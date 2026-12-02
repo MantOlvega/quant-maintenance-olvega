@@ -2,12 +2,13 @@
 //  Quant Maintenance - Olvega · aplicación principal
 // =====================================================================
 import { APP_NOMBRE } from './config.js';
-const APP_VERSION = '1.2.0';   // versión de la app (config.js ya no la define)
+const APP_VERSION = '1.3.0';   // versión de la app (config.js ya no la define)
 import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js';
 import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js';
 import { h, toast, confirmar, isoWeek, weeksInYear, weekKey, asigId, rangoSemana, pad2, fmtDate, fmtDateTime,
   todayISO, comprimirFoto, monthOfWeek } from './utils.js';
 import { crearModuloRCA } from './rca.js';
+import { crearModuloSolicitudes } from './solicitudes.js';
 import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js';
 import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js';
 
@@ -20,6 +21,7 @@ function limpiarC() { if (S.user) { cancelarDiferido(kC()); borrarBorrador(kC())
 function limpiarR() { if (S.user) { cancelarDiferido(kR()); borrarBorrador(kR()); } S.registro = null; S.sucioR = false; }
 const RUTA_KEY = 'qmo_ruta';
 let RCA = null;   // módulo RCA (se crea en iniciar)
+let SOL = null;   // módulo solicitud de material
 function recordarRuta(r) { try { localStorage.setItem(RUTA_KEY, JSON.stringify({ r, ts: Date.now() })); } catch { } }
 function rutaRecordada() {
   try { const v = JSON.parse(localStorage.getItem(RUTA_KEY)); return v && Date.now() - v.ts < 12 * 3600e3 ? v.r : null; } catch { return null; }
@@ -32,6 +34,7 @@ const hoy = () => isoWeek();
 // ------------------------------------------------------------ arranque
 async function iniciar() {
   RCA = crearModuloRCA({ S, pintar, navegar, vistaCompartir, tabsSup, mensajeError });
+  SOL = crearModuloSolicitudes({ S, pintar, navegar, mensajeError, enrutar });
   const demo = new URLSearchParams(location.search).has('demo');
   if (demo) {
     S.db = crearDemoDB();
@@ -54,14 +57,15 @@ async function iniciar() {
     if (bc && !S.form) { S.form = bc; S.sucioC = true; }
     if (br && !S.registro) { S.registro = br; S.sucioR = true; }
     const brca = await RCA.recuperar();
-    if (bc || br || brca) toast('Se ha recuperado un formulario sin terminar', 'ok', 4000);
+    const bsol = await SOL.recuperar();
+    if (bc || br || brca || bsol) toast('Se ha recuperado un formulario sin terminar', 'ok', 4000);
     if (!location.hash || location.hash === '#/login' || location.hash === '#') {
-      const destino = bc ? `#/5s/check/${bc.id}` : br ? '#/registro' : brca ? '#/rca' : (rutaRecordada() || '#/5s');
+      const destino = bc ? `#/5s/check/${bc.id}` : br ? '#/registro' : brca ? '#/rca' : bsol ? '#/material/nueva' : (rutaRecordada() || '#/5s');
       navegar(destino);
     } else enrutar();
   });
   window.addEventListener('hashchange', enrutar);
-  window.addEventListener('beforeunload', e => { if (S.sucioC || S.sucioR || S.sucioRCA) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (S.sucioC || S.sucioR || S.sucioRCA || S.sucioSol) { e.preventDefault(); e.returnValue = ''; } });
 }
 
 const kids = (...c) => c.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false);
@@ -79,7 +83,7 @@ function mostrarNav(ver) {
   const nav = document.getElementById('nav');
   nav.classList.toggle('hidden', !ver);
   if (!ver) return;
-  const items = [['#/5s', '✓', '5S'], ['#/registro', '📋', 'Registro'], ['#/rca', '🔍', 'RCA']];
+  const items = [['#/5s', '✓', '5S'], ['#/registro', '📋', 'Registro'], ['#/rca', '🔍', 'RCA'], ['#/material', '📦', 'Material']];
   if (esSup()) items.push(['#/sup/plan', '📅', 'Supervisor']);
   items.push(['#/cuenta', '👤', 'Cuenta']);
   rc(nav, ...items.map(([href, ic, t]) => h('a', { href, 'data-r': href }, h('span', { class: 'ic' }, ic), t)));
@@ -110,6 +114,7 @@ async function enrutar() {
     if (a === '5s') return pintarSi(await vista5S());
     if (a === 'registro') return pintarSi(vistaRegistro());
     if (a === 'rca') return pintarSi(await RCA.vistaRCA());
+    if (a === 'material') return pintarSi(await SOL.vistaMaterial(b));
     if (a === 'cuenta') return pintarSi(vistaCuenta());
     if (a === 'sup' && esSup()) {
       const tabs = tabsSup(b);
@@ -117,6 +122,7 @@ async function enrutar() {
       if (b === 'acciones') return pintarSi(tabs, await vistaAcciones());
       if (b === 'usuarios') return pintarSi(tabs, await vistaUsuarios());
       if (b === 'rca') return pintarSi(tabs, await RCA.vistaSupRCA(c));
+      if (b === 'solicitudes') return pintarSi(tabs, await SOL.vistaSupSolicitudes(c));
       return pintarSi(tabs, await vistaPlan(c));
     }
     location.hash = '#/5s';
@@ -472,8 +478,8 @@ function vistaCuenta() {
         catch (e) { err.textContent = mensajeError(e); }
       } }, 'Cambiar'), err),
     h('button', { class: 'btn-rojo btn-bloque', onclick: async () => {
-      if ((S.sucioC || S.sucioR || S.sucioRCA) && !confirmar('Hay formularios sin terminar. Al cerrar sesión se borrarán. ¿Continuar?')) return;
-      limpiarC(); limpiarR(); RCA.limpiar(); S._usuarios = null; try { localStorage.removeItem(RUTA_KEY); } catch { }
+      if ((S.sucioC || S.sucioR || S.sucioRCA || S.sucioSol) && !confirmar('Hay formularios sin terminar. Al cerrar sesión se borrarán. ¿Continuar?')) return;
+      limpiarC(); limpiarR(); RCA.limpiar(); SOL.limpiar(); S._usuarios = null; try { localStorage.removeItem(RUTA_KEY); } catch { }
       await S.db.logout(); location.hash = '';
     } }, 'Cerrar sesión'),
     h('p', { class: 'muted', style: { textAlign: 'center', marginTop: '16px' } }, `${APP_NOMBRE} · v${APP_VERSION} · ${S.db.modo === 'demo' ? 'modo demostración' : 'Firebase'}`));
@@ -481,7 +487,7 @@ function vistaCuenta() {
 
 // ============================================================ SUPERVISOR
 function tabsSup(actual = 'plan') {
-  const t = [['plan', 'Planificación'], ['stats', 'Estadísticas'], ['acciones', 'Plan de acción'], ['rca', 'RCA'], ['usuarios', 'Usuarios']];
+  const t = [['plan', 'Planificación'], ['stats', 'Estadísticas'], ['acciones', 'Plan de acción'], ['solicitudes', 'Solicitudes'], ['rca', 'RCA'], ['usuarios', 'Usuarios']];
   return h('div', { class: 'tabs' }, t.map(([k, l]) => h('a', { href: `#/sup/${k}`, class: (actual || 'plan') === k ? 'activo' : '' }, l)));
 }
 

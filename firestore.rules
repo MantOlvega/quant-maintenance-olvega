@@ -49,6 +49,31 @@ service cloud.firestore {
                  .hasOnly(['estado', 'fecha', 'completadoEn', 'realizadoPor', 'nok', 'nokAbiertos', 'scoreAuto', 'items']));
     }
 
+    match /config/listasSolicitud {
+      allow read: if active();
+      allow write: if supervisor();
+    }
+
+    // ---- Solicitudes de material (técnico crea; supervisor valida; la Excel importa)
+    match /solicitudes/{id} {
+      allow read: if supervisor() || (active() && resource.data.usuario == me().usuario);
+      allow create: if active() && request.resource.data.usuario == me().usuario
+        && request.resource.data.estado == 'pendiente';
+      allow update: if supervisor()
+        || (active() && resource.data.usuario == me().usuario && resource.data.estado == 'pendiente'
+            && request.resource.data.estado == 'anulada'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'anuladoEn']));
+      allow delete: if supervisor();
+      match /fotos/{f} {
+        allow read: if supervisor()
+          || (active() && get(/databases/$(database)/documents/solicitudes/$(id)).data.usuario == me().usuario);
+        allow create: if active()
+          && get(/databases/$(database)/documents/solicitudes/$(id)).data.usuario == me().usuario;
+        allow update: if false;
+        allow delete: if supervisor();
+      }
+    }
+
     // ---- Registro mínimo de RCA (el contenido solo va en el PDF) -------
     match /rca/{id} {
       allow read: if supervisor();

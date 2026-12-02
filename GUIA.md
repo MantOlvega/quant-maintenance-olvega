@@ -153,6 +153,16 @@ Ayudas dentro del formulario: textos de la formación PPI, las 48 preguntas de o
 
 **Exportar PDF y enviar** genera el PDF con las fotos de cada apartado. **Finalizar** borra el contenido del móvil. En Firebase solo queda un registro mínimo (fecha, nivel, horas, área, equipo, componente, modo de falla, técnico) para la pestaña **Supervisor → RCA**, donde se ajustan los umbrales, el coste de parada (€/h) y se ve el Pareto de horas por equipo.
 
+## Solicitud de material (desde v1.3)
+
+**Técnico** (menú inferior **Material**): tipo de solicitud (OT/ID, SERVICIO, CONSUMIBLE, REPUESTO, PREVENTIVO), OT o casilla "Aún no tengo OT", prioridad, equipo, centro de coste (opcional) y uno o varios materiales con descripción, referencia (o SIN REFERENCIA), proveedor (o NO CONOCIDO), cantidad, unidad, cantidad adicional para almacén (solo OT/ID) y hasta 3 fotos por material. Al enviar puede avisar al supervisor por WhatsApp. En "Mis solicitudes" ve el estado y el nº SOL cuando ya está en la Excel.
+
+**Supervisor** (Supervisor → **Solicitudes**): bandejas Por validar · Por importar · Importadas · Rechazadas/anuladas. Para **Validar** se exigen las mismas reglas que la macro GuardarSolicitud de la Excel: OT real ES + 7 dígitos (o tipo REPUESTO/CONSUMIBLE/PREVENTIVO con su código fijo), centro de coste de la lista, equipo, descripción ≥ 5 caracteres, referencia, proveedor, cantidad > 0 y unidad de la lista. **Rechazar** pide un motivo que ve el técnico.
+
+**Excel** (fase 2, módulo modApp.bas): importa las validadas a la tabla tSolicitudes y devuelve a la app el nº SOL.
+
+Las fotos se guardan reducidas en Firestore (plan gratuito). En "Importadas" hay un botón para borrar las fotos de más de 90 días.
+
 ## Uso diario (técnicos)
 
 - **5S:** al entrar ven sus checklists pendientes. Solo se habilita el más antiguo. OK/NOK en cada punto, acción correctora obligatoria si NOK, casilla ST si ya está subsanado, 📷 para fotos (van al anexo del PDF). **Guardar y generar PDF** → marca el 5S como realizado en el calendario → **Enviar PDF** abre el menú del móvil para elegir WhatsApp o correo → **Finalizar** borra los datos del formulario.
