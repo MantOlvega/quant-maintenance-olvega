@@ -120,7 +120,7 @@ export function crearModuloSolicitudes(ctx) {
   function bloqueDestino(s, onCambio, esSupervisor) {
     return h('div', { class: 'card' },
       h('h3', {}, '2 · Destino'),
-      campo('Equipo / máquina *', inp(s, 'equipo', { list: 'dl-sol-equipos', mayus: true, on: onCambio }), 'Elija de la lista si existe, para que coincida con el histórico de la Excel.'),
+      campo('Equipo / máquina *', inp(s, 'equipo', { list: 'dl-sol-equipos', mayus: true, on: onCambio }), 'Escriba y elija una de las sugerencias (equipos ya usados en la Excel). Si no está, escríbalo completo.'),
       campo(esSupervisor ? 'Centro de coste *' : 'Centro de coste (opcional)', sel(s, 'cc', L.centros, { on: onCambio }), esSupervisor ? null : 'Si no lo sabe, lo completa el supervisor.'),
       campo('Observaciones', h('textarea', { rows: 2, value: s.obs, oninput: e => { s.obs = e.target.value; onCambio(); } })));
   }
@@ -185,7 +185,8 @@ export function crearModuloSolicitudes(ctx) {
           etq(s.estado),
           s.otPendiente && !esOTReal(s.ot) && s.estado === 'pendiente' ? h('span', { class: 'etq mal', style: { marginLeft: '6px' } }, 'Sin OT') : null,
           s.estado === 'rechazada' && s.motivo ? h('div', { class: 'aviso aviso-error' }, `Motivo: ${s.motivo}`) : null,
-          s.importado?.sol?.length ? h('div', { class: 'muted' }, `Excel: ${s.importado.sol.join(', ')}${s.statusExcel ? ' · ' + s.statusExcel : ''}`) : null),
+          s.importado?.sol?.length ? h('div', { class: 'muted' }, `Excel: ${s.importado.sol.join(', ')}${s.statusExcel ? ' · ' + s.statusExcel : ''}` +
+            `${s.plazo ? ' · plazo ' + s.plazo : ''}${s.entregaReal ? ' · entregado ' + s.entregaReal : ''}`) : null),
         sup ? h('button', { class: 'btn-peq', onclick: () => navegar(`#/sup/solicitudes/${s.id}`) }, s.estado === 'pendiente' ? 'Revisar' : 'Ver')
           : s.estado === 'pendiente' ? h('button', { class: 'btn-sec btn-peq', onclick: async () => {
             if (!confirmar('¿Anular esta solicitud?')) return;

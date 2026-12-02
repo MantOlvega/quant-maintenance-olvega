@@ -2,7 +2,7 @@
 //  Quant Maintenance - Olvega · aplicación principal
 // =====================================================================
 import { APP_NOMBRE } from './config.js';
-const APP_VERSION = '1.3.0';   // versión de la app (config.js ya no la define)
+const APP_VERSION = '1.4.0';   // versión de la app (config.js ya no la define)
 import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js';
 import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js';
 import { h, toast, confirmar, isoWeek, weeksInYear, weekKey, asigId, rangoSemana, pad2, fmtDate, fmtDateTime,
@@ -33,6 +33,7 @@ const hoy = () => isoWeek();
 
 // ------------------------------------------------------------ arranque
 async function iniciar() {
+  document.querySelector('.topbar .logo')?.addEventListener('click', () => { if (S.user) navegar('#/inicio'); });
   RCA = crearModuloRCA({ S, pintar, navegar, vistaCompartir, tabsSup, mensajeError });
   SOL = crearModuloSolicitudes({ S, pintar, navegar, mensajeError, enrutar });
   const demo = new URLSearchParams(location.search).has('demo');
@@ -60,7 +61,7 @@ async function iniciar() {
     const bsol = await SOL.recuperar();
     if (bc || br || brca || bsol) toast('Se ha recuperado un formulario sin terminar', 'ok', 4000);
     if (!location.hash || location.hash === '#/login' || location.hash === '#') {
-      const destino = bc ? `#/5s/check/${bc.id}` : br ? '#/registro' : brca ? '#/rca' : bsol ? '#/material/nueva' : (rutaRecordada() || '#/5s');
+      const destino = bc ? `#/5s/check/${bc.id}` : br ? '#/registro' : brca ? '#/rca' : bsol ? '#/material/nueva' : '#/inicio';
       navegar(destino);
     } else enrutar();
   });
@@ -76,16 +77,16 @@ function pintar(...nodos) { const v = $view(); rc(v, ...nodos); window.scrollTo(
 function pintarUsuarioTop() {
   const el = document.getElementById('usuario-top');
   rc(el, );
-  if (S.user) el.append(h('b', {}, S.user.nombre), S.user.rol === 'supervisor' ? 'Supervisor' : 'Técnico');
+  if (S.user) el.append(h('a', { href: '#/cuenta', class: 'user-link', title: 'Mi cuenta' }, h('b', {}, S.user.nombre), S.user.rol === 'supervisor' ? 'Supervisor · cuenta' : 'Técnico · cuenta'));
 }
 
 function mostrarNav(ver) {
   const nav = document.getElementById('nav');
   nav.classList.toggle('hidden', !ver);
   if (!ver) return;
-  const items = [['#/5s', '✓', '5S'], ['#/registro', '📋', 'Registro'], ['#/rca', '🔍', 'RCA'], ['#/material', '📦', 'Material']];
+  const items = [['#/inicio', '🏠', 'Inicio'], ['#/5s', '✓', '5S'], ['#/registro', '📋', 'Registro'], ['#/rca', '🔍', 'RCA'], ['#/material', '📦', 'Material']];
   if (esSup()) items.push(['#/sup/plan', '📅', 'Supervisor']);
-  items.push(['#/cuenta', '👤', 'Cuenta']);
+  else items.push(['#/cuenta', '👤', 'Cuenta']);
   rc(nav, ...items.map(([href, ic, t]) => h('a', { href, 'data-r': href }, h('span', { class: 'ic' }, ic), t)));
 }
 function marcarNav() {
@@ -102,7 +103,7 @@ async function enrutar() {
   if (!S.user) return;
   const token = ++navSeq;   // evita que una carga lenta anterior pinte encima de la vista actual
   const pintarSi = (...n) => { if (token === navSeq) pintar(...n); };
-  const r = location.hash || '#/5s';
+  const r = location.hash || '#/inicio';
   // Cambiar de pestaña NO borra los formularios: siguen en memoria hasta Finalizar / Cancelar.
   rutaAnterior = r;
   recordarRuta(r);
@@ -110,6 +111,7 @@ async function enrutar() {
   pintar(h('div', { class: 'cargando' }, 'Cargando…'));
   try {
     const [, a, b, c] = r.split('/');
+    if (a === 'inicio') return pintarSi(vistaInicioApp());
     if (a === '5s' && b === 'check') return pintarSi(await vistaChecklist(c));
     if (a === '5s') return pintarSi(await vista5S());
     if (a === 'registro') return pintarSi(vistaRegistro());
@@ -130,6 +132,34 @@ async function enrutar() {
     console.error(e);
     pintarSi(h('div', { class: 'card' }, h('div', { class: 'error' }, 'Error: ' + mensajeError(e)), h('button', { class: 'btn-sec btn-bloque', onclick: enrutar }, 'Reintentar')));
   }
+}
+
+// ------------------------------------------------------------ portada
+function vistaInicioApp() {
+  const { year, week } = hoy();
+  const badge = () => h('span', { class: 'badge hidden' });
+  const b5s = badge(), bMat = badge(), bSup = badge();
+  const tile = (href, ic, tit, txt, b, color) => h('a', { class: 'tile', href, style: { borderTopColor: color } },
+    h('div', { class: 'tile-ic' }, ic), b, h('div', { class: 'tile-t' }, tit), h('div', { class: 'tile-d' }, txt));
+  const vista = h('div', {},
+    h('h1', {}, `Hola, ${S.user.nombre.split(' ')[0]}`),
+    h('p', { class: 'sub' }, `${APP_NOMBRE} · semana W${pad2(week)}/${year}`),
+    h('div', { class: 'tiles' },
+      tile('#/5s', '✓', '5S', 'Checklists de zona asignados', b5s, '#00C46B'),
+      tile('#/registro', '📋', 'Registro diario', 'Ronda diaria de mantenimiento', null, '#002C5F'),
+      tile('#/rca', '🔍', 'RCA', 'Análisis de causa raíz de paros', null, '#2494A2'),
+      tile('#/material', '📦', 'Material', 'Solicitud de material con fotos', bMat, '#FFDC41'),
+      esSup() ? tile('#/sup/plan', '📅', 'Supervisor', 'Planificación, estadísticas, solicitudes…', bSup, '#4D4F53') : null,
+      tile('#/cuenta', '👤', 'Mi cuenta', 'Contraseña y cierre de sesión', null, '#ADAFAF')));
+  const poner = (el, n, txt) => { if (n > 0) { el.textContent = txt ?? String(n); el.classList.remove('hidden'); } };
+  // Avisos (no bloquean la portada)
+  S.db.asignacionesUsuario(S.user.usuario).then(l => {
+    const k = weekKey(year, week);
+    poner(b5s, l.filter(a => a.estado === 'pendiente' && weekKey(a.year, a.week) <= k).length);
+  }).catch(() => {});
+  S.db.solicitudesUsuario(S.user.usuario).then(l => poner(bMat, l.filter(x => x.estado === 'rechazada' && !x.vistoRechazo).length, '!')).catch(() => {});
+  if (esSup()) S.db.solicitudesPorEstado(['pendiente']).then(l => poner(bSup, l.length)).catch(() => {});
+  return vista;
 }
 
 // ------------------------------------------------------------ login

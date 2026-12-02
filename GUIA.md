@@ -159,7 +159,10 @@ Ayudas dentro del formulario: textos de la formación PPI, las 48 preguntas de o
 
 **Supervisor** (Supervisor → **Solicitudes**): bandejas Por validar · Por importar · Importadas · Rechazadas/anuladas. Para **Validar** se exigen las mismas reglas que la macro GuardarSolicitud de la Excel: OT real ES + 7 dígitos (o tipo REPUESTO/CONSUMIBLE/PREVENTIVO con su código fijo), centro de coste de la lista, equipo, descripción ≥ 5 caracteres, referencia, proveedor, cantidad > 0 y unidad de la lista. **Rechazar** pide un motivo que ve el técnico.
 
-**Excel** (fase 2, módulo modApp.bas): importa las validadas a la tabla tSolicitudes y devuelve a la app el nº SOL.
+**Excel** (módulo modApp.bas, sesión COMPRAS o MASTER, usuario de la app con rol supervisor):
+- **IMPORTAR DESDE APP**: registra las validadas en tSolicitudes (una fila por material; con "cantidad para almacén" crea la 2ª línea ESRRRRRRR igual que el formulario), da de alta al técnico en SOLICITANTES si no existe, marca en la app el nº SOL. ORIGEN DE REGISTRO = "App | técnico | código | #id". Si se repite, no duplica.
+- **PUBLICAR LISTAS EN APP**: envía las listas de SETUP y los 150 equipos / 100 proveedores más usados.
+- **SINCRONIZAR ESTADOS APP**: envía STATUS, plazo y fecha de entrega; el técnico lo ve en "Mis solicitudes". Las solicitudes ENTREGADAS o ANULADAS dejan de sincronizarse.
 
 Las fotos se guardan reducidas en Firestore (plan gratuito). En "Importadas" hay un botón para borrar las fotos de más de 90 días.
 
