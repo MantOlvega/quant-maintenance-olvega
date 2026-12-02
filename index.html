@@ -10,10 +10,13 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="img/icon-192.png">
   <link rel="apple-touch-icon" href="img/icon-192.png">
-  <link rel="stylesheet" href="css/app.css?v=1.4">
-  <script src="lib/jspdf.umd.min.js" defer></script>
-  <script src="lib/jspdf.plugin.autotable.min.js" defer></script>
-  <script type="module" src="js/app.js?v=1.4"></script>
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
+  <link rel="modulepreload" href="lib/firebase.js">
+  <link rel="stylesheet" href="css/app.css?v=1.4.1">
+  <!-- jsPDF se carga solo cuando se genera el primer PDF (js/pdf.js) -->
+  <script type="module" src="js/app.js?v=1.4.1"></script>
 </head>
 <body>
   <header class="topbar">

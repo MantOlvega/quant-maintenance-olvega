@@ -2,7 +2,7 @@
 //  Quant Maintenance - Olvega · aplicación principal
 // =====================================================================
 import { APP_NOMBRE } from './config.js';
-const APP_VERSION = '1.4.0';   // versión de la app (config.js ya no la define)
+const APP_VERSION = '1.4.1';   // versión de la app (config.js ya no la define)
 import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js';
 import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js';
 import { h, toast, confirmar, isoWeek, weeksInYear, weekKey, asigId, rangoSemana, pad2, fmtDate, fmtDateTime,
@@ -50,15 +50,14 @@ async function iniciar() {
     S.user = perfil;
     pintarUsuarioTop();
     if (!perfil) { S.form = null; S.registro = null; S.sucioC = S.sucioR = false; mostrarNav(false); pintar(await vistaLogin(err)); return; }
-    try { S.envio = await S.db.leerConfig(); } catch { S.envio = {}; }
-    precargarLogos().catch(() => {});
+    // Configuración y borradores en paralelo (antes iban uno tras otro)
+    const [cfg, bc, br, brca, bsol] = await Promise.all([S.db.leerConfig().catch(() => ({})), leerBorrador(kC()), leerBorrador(kR()), RCA.recuperar(), SOL.recuperar()]);
+    S.envio = cfg || {};
+    setTimeout(() => precargarLogos().catch(() => {}), 3000);   // descarga jsPDF en segundo plano, sin frenar el arranque
     mostrarNav(true);
     // Recuperar formularios sin terminar (si la app se recargó o el sistema la cerró)
-    const [bc, br] = await Promise.all([leerBorrador(kC()), leerBorrador(kR())]);
     if (bc && !S.form) { S.form = bc; S.sucioC = true; }
     if (br && !S.registro) { S.registro = br; S.sucioR = true; }
-    const brca = await RCA.recuperar();
-    const bsol = await SOL.recuperar();
     if (bc || br || brca || bsol) toast('Se ha recuperado un formulario sin terminar', 'ok', 4000);
     if (!location.hash || location.hash === '#/login' || location.hash === '#') {
       const destino = bc ? `#/5s/check/${bc.id}` : br ? '#/registro' : brca ? '#/rca' : bsol ? '#/material/nueva' : '#/inicio';
@@ -172,8 +171,11 @@ function vistaSinConfigurar() {
 }
 
 async function vistaLogin(errInicial) {
-  let inic = true;
-  try { inic = await S.db.inicializado(); } catch { }
+  const cajaInicial = h('div', {});
+  // Comprobación en segundo plano: el formulario se muestra al instante
+  S.db.inicializado().then(inic => { if (!inic) cajaInicial.replaceWith(h('div', { class: 'card' }, h('h3', {}, 'Configuración inicial'),
+    h('p', { class: 'muted' }, 'No existe ningún supervisor todavía. Cree el primero (solo se puede hacer una vez).'),
+    h('button', { class: 'btn-verde btn-bloque', onclick: () => pintar(vistaPrimerSupervisor()) }, 'Crear primer supervisor'))); }).catch(() => {});
   const u = h('input', { autocomplete: 'username', autocapitalize: 'none', placeholder: 'ej. jlumbreras' });
   const p = h('input', { type: 'password', autocomplete: 'current-password' });
   const err = h('div', { class: 'error' }, errInicial || '');
@@ -187,9 +189,7 @@ async function vistaLogin(errInicial) {
     h('div', { class: 'card' },
       h('img', { src: 'img/quant-logo-hd.png', class: 'logo-grande', alt: 'Quant' }),
       h('h1', {}, APP_NOMBRE), h('p', { class: 'sub' }, '5S · Registro diario de mantenimiento'), form),
-    !inic ? h('div', { class: 'card' }, h('h3', {}, 'Configuración inicial'),
-      h('p', { class: 'muted' }, 'No existe ningún supervisor todavía. Cree el primero (solo se puede hacer una vez).'),
-      h('button', { class: 'btn-verde btn-bloque', onclick: () => pintar(vistaPrimerSupervisor()) }, 'Crear primer supervisor')) : null,
+    cajaInicial,
     h('p', { class: 'muted', style: { textAlign: 'center' } }, `v${APP_VERSION}`));
 }
 

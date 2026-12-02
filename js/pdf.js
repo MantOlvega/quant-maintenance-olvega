@@ -14,7 +14,19 @@ const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
 
 let LOGOS = null;
 export const logos = () => LOGOS;
+// jsPDF (≈400 KB) se descarga al generar el primer PDF, no al abrir la app.
+let LIBS = null;
+function cargarScript(src) {
+  return new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar ' + src)); document.head.append(s); });
+}
+export function cargarLibsPDF() {
+  if (window.jspdf?.jsPDF?.API?.autoTable) return Promise.resolve();
+  if (!LIBS) LIBS = cargarScript('lib/jspdf.umd.min.js').then(() => cargarScript('lib/jspdf.plugin.autotable.min.js')).catch(e => { LIBS = null; throw e; });
+  return LIBS;
+}
+
 export async function precargarLogos() {
+  await cargarLibsPDF();
   if (LOGOS) return LOGOS;
   const [quant, tgt, olvega] = await Promise.all(['img/quant-logo-hd.png', 'img/tgt.png', 'img/olvega.png'].map(cargarImagen));
   LOGOS = { quant, tgt, olvega };
