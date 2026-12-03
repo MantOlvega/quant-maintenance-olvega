@@ -92,13 +92,13 @@ Cómo está montada la app:
 
 ## PASO 9 · Registrar los técnicos y supervisores existentes
 
-Con la sesión del supervisor: menú inferior **Supervisor** → pestaña **Usuarios** → **Añadir técnico o supervisor**. Para cada persona:
+Con la sesión del supervisor: menú inferior **Más** → **Usuarios** → **Añadir técnico o supervisor**. Para cada persona:
 
 | Campo | Qué poner |
 |---|---|
 | Nombre y apellidos | Tal como debe salir en el PDF |
 | Usuario | Minúsculas, sin espacios ni tildes (3–30 caracteres: letras, números, punto, guion) |
-| Contraseña inicial | Mín. 6 caracteres; la persona la cambia luego en **Cuenta** |
+| Contraseña inicial | Mín. 6 caracteres; la persona la cambia luego en **Más → Mi cuenta** |
 | Rol | Técnico o Supervisor |
 | Teléfono / correo | Opcional (informativo) |
 
@@ -121,7 +121,7 @@ En la misma pestaña, apartado **Destino de los envíos**, ponga el correo y el 
 
 **Contraseña olvidada:** Firebase no permite que la app cambie la contraseña de otra persona. Procedimiento:
 1. Firebase → Authentication → Usuarios → buscar `usuario@olvega-quant.app` → menú ⋮ → **Eliminar cuenta**.
-2. En la app → Usuarios → crear de nuevo con **el mismo usuario** y una contraseña nueva. La planificación y el histórico se conservan (van ligados al nombre de usuario); el perfil antiguo queda desactivado automáticamente.
+2. En la app → Más → Usuarios → crear de nuevo con **el mismo usuario** y una contraseña nueva. La planificación y el histórico se conservan (van ligados al nombre de usuario); el perfil antiguo queda desactivado automáticamente.
 
 ## PASO 10 · Planificar los 5S
 
@@ -157,7 +157,7 @@ Ayudas dentro del formulario: textos de la formación PPI, las 48 preguntas de o
 
 **Técnico** (menú inferior **Material**): tipo de solicitud (OT/ID, SERVICIO, CONSUMIBLE, REPUESTO, PREVENTIVO), OT o casilla "Aún no tengo OT", prioridad, equipo, centro de coste (opcional) y uno o varios materiales con descripción, referencia (o SIN REFERENCIA), proveedor (o NO CONOCIDO), cantidad, unidad, cantidad adicional para almacén (solo OT/ID) y hasta 3 fotos por material. Al enviar puede avisar al supervisor por WhatsApp. En "Mis solicitudes" ve el estado y el nº SOL cuando ya está en la Excel.
 
-**Supervisor** (Supervisor → **Solicitudes**): bandejas Por validar · Por importar · Importadas · Rechazadas/anuladas. Para **Validar** se exigen las mismas reglas que la macro GuardarSolicitud de la Excel: OT real ES + 7 dígitos (o tipo REPUESTO/CONSUMIBLE/PREVENTIVO con su código fijo), centro de coste de la lista, equipo, descripción ≥ 5 caracteres, referencia, proveedor, cantidad > 0 y unidad de la lista. **Rechazar** pide un motivo que ve el técnico.
+**Supervisor** (Supervisor → **Solicitudes**): lista **Por validar** (la más antigua primero) y, desplegable, **Validadas sin importar** (para corregir o devolver a pendiente si la Excel no puede importarlas). El seguimiento posterior se hace en la Excel. Para **Validar** se exigen las mismas reglas que la macro GuardarSolicitud de la Excel: OT real ES + 7 dígitos (o tipo REPUESTO/CONSUMIBLE/PREVENTIVO con su código fijo), centro de coste de la lista, equipo, descripción ≥ 5 caracteres, referencia, proveedor, cantidad > 0 y unidad de la lista. **Rechazar** pide un motivo que ve el técnico.
 
 **Excel** (módulo modApp.bas, sesión COMPRAS o MASTER, usuario de la app con rol supervisor):
 - **IMPORTAR DESDE APP**: registra las validadas en tSolicitudes (una fila por material; con "cantidad para almacén" crea la 2ª línea ESRRRRRRR igual que el formulario), da de alta al técnico en SOLICITANTES si no existe, marca en la app el nº SOL. ORIGEN DE REGISTRO = "App | técnico | código | #id". Si se repite, no duplica.
@@ -175,7 +175,7 @@ Las fotos se guardan reducidas en Firestore (plan gratuito). En "Importadas" hay
 
 | Síntoma | Causa / solución |
 |---|---|
-| El supervisor no ve dónde crear usuarios | Menú inferior **Supervisor** → botón **Usuarios** (cuadrícula de 4 botones arriba). Arriba a la derecha debe poner “Supervisor”; si pone “Técnico”, en Firebase → Firestore → colección `users` → documento de esa persona, el campo `rol` debe ser `supervisor`. |
+| El supervisor no ve dónde crear usuarios | Menú inferior **Más** → tarjeta **Usuarios**. Arriba a la derecha debe poner “Supervisor”; si pone “Técnico”, en Firebase → Firestore → colección `users` → documento de esa persona, el campo `rol` debe ser `supervisor`. |
 | Cambios subidos a GitHub que no aparecen | Esperar 2–10 min (caché de GitHub Pages) y cerrar/abrir la app o recargar con Ctrl+F5. |
 | Se pierde lo rellenado al cambiar de pestaña | Desde la v1.1 no se pierde: los formularios se conservan hasta Finalizar o Cancelar. |
 
@@ -193,3 +193,14 @@ Editar o subir los archivos en GitHub (Add file → Upload files, misma ruta) y 
 | Datos del formulario | Mientras se rellena, se guarda un borrador solo en el móvil (no en Firebase). Si el sistema cierra o recarga la app, al volver a entrar se recupera. El borrador se borra al pulsar Finalizar, Cancelar, Borrar formulario o Cerrar sesión, y como máximo a las 12 h. |
 | Sin conexión | Hace falta internet para entrar y para marcar el 5S como realizado. El PDF se genera en el móvil. |
 | Coste | Plan gratuito Spark de Firebase: 50.000 lecturas/día y 20.000 escrituras/día; el uso previsto es muy inferior. |
+
+
+## Versión 1.5 (diciembre 2026)
+
+- Barra inferior: **Inicio** y **Más**. Inicio → Supervisor abre la portada del supervisor.
+- **Más**: Ayuda (temas + recorrido guiado), Apariencia (claro por defecto / oscuro / automático), Mi cuenta, Usuarios (supervisor), Sincronización, Idioma (Español / English, también en PDF), Soporte.
+- **Correo de soporte**: lo configura un supervisor en Más → Soporte (se guarda en `config/envio.soporteCorreo`).
+- La contraseña se pide de nuevo **cada 30 días** en cada dispositivo (`DIAS_CLAVE` en `js/app.js`).
+- Solicitudes: técnico y supervisor ven solo las pendientes (rechazadas 7 días); el técnico puede abrirlas en solo lectura.
+- Manuales en PDF dentro de la app: carpeta `docs/`.
+- Traducciones: `js/i18n-en.js` (clave = texto exacto en castellano).

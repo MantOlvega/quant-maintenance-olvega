@@ -4,6 +4,7 @@
 import { cargarImagen, fmtDate, fmtDateTime, rangoSemana, pad2, weeksInYear } from './utils.js';
 import { ZONAS, REGISTRO, ESCALA, MESES } from './data.js';
 import { APP_NOMBRE } from './config.js';
+import { envolverPDF } from './i18n.js';
 
 export const C = {
   azul: [0, 44, 95], verde: [0, 196, 107], rojo: [245, 63, 91], amarillo: [255, 220, 65],
@@ -37,7 +38,7 @@ export function nuevoDoc(orientacion) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: orientacion, unit: 'mm', format: 'a4', compress: true });
   doc.setFont('helvetica', 'normal');
-  return doc;
+  return envolverPDF(doc);
 }
 
 export function logo(doc, img, x, y, alto) {

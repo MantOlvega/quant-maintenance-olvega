@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Utilidades generales: semanas ISO, fechas, DOM, imágenes.
 
 export function isoWeek(date = new Date()) {
@@ -79,7 +80,7 @@ export function toast(msg, tipo = 'ok', ms = 3000) {
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, ms);
 }
 
-export function confirmar(msg) { return window.confirm(msg); }
+export function confirmar(msg) { return window.confirm(tr(msg)); }
 
 // Reduce una foto de cámara a máx. 1280 px y JPEG 0,72 para que el PDF
 // no supere el tamaño admitido por correo / WhatsApp.

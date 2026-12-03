@@ -9,6 +9,7 @@
 import { h, toast, confirmar, comprimirFoto, fmtDate, fmtDateTime, pad2 } from './utils.js';
 import { DEF_PRIORIDADES, DEF_TIPOSSOL, DEF_TIPOSCOMPRA, DEF_UNIDADES, DEF_CENTROS, DEF_EQUIPOS, DEF_PROVEEDORES,
   OT_FIJA, COMPRA_FIJA, esOTReal, MAX_FOTOS_LINEA, DIAS_CONSERVAR_FOTOS } from './sol-data.js';
+import { tr } from './i18n.js';
 import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js';
 
 function verFoto(src) {
@@ -36,7 +37,7 @@ export function crearModuloSolicitudes(ctx) {
     const v = (a, d) => Array.isArray(a) && a.length ? a : d;
     L = { prioridades: v(r.prioridades, DEF_PRIORIDADES), tiposSol: v(r.tiposSol, DEF_TIPOSSOL), tiposCompra: v(r.tiposCompra, DEF_TIPOSCOMPRA),
       unidades: v(r.unidades, DEF_UNIDADES), centros: v(r.centros, DEF_CENTROS), equipos: v(r.equipos, DEF_EQUIPOS), proveedores: v(r.proveedores, DEF_PROVEEDORES),
-      actualizado: r.actualizado || null };
+      actualizado: r.actualizado || null, actualizadoPor: r.actualizadoPor || null };
     return L;
   }
   const sucio = () => { S.sucioSol = true; guardarDiferido(clave(), () => F); };
@@ -161,17 +162,43 @@ export function crearModuloSolicitudes(ctx) {
   }
 
   // ------------------------------------------------------------ técnico
-  async function vistaMaterial(param) {
+  async function vistaMaterial(param, id) {
     await listas();
+    if (param === 'ver' && id) return detalleLectura(id);
     if (!F) await recuperar();
     if (param === 'nueva' || F) return formulario();
-    const mias = (await S.db.solicitudesUsuario(S.user.usuario)).sort((a, b) => (b.creado || '').localeCompare(a.creado || '')).slice(0, 40);
+    // Solo pendientes (y rechazadas de los últimos 7 días, con su motivo). El seguimiento posterior se hace en la Excel.
+    const todas = await S.db.solicitudesUsuario(S.user.usuario);
+    const mias = todas.filter(x => x.estado === 'pendiente' || rechazadaReciente(x)).sort((a, b) => (b.creado || '').localeCompare(a.creado || ''));
+    const gestionadas = todas.filter(x => ['validada', 'importada'].includes(x.estado)).length;
     return h('div', {},
+      h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/inicio' }, '◀ Inicio')),
       h('h1', {}, 'Solicitud de material'),
       h('p', { class: 'sub' }, 'Pida material desde la máquina, con fotos. El supervisor la valida y pasa a la Excel de solicitudes.'),
       h('button', { class: 'btn-verde btn-bloque', onclick: () => { F = nuevo(); sucio(); navegar('#/material/nueva'); } }, '+ Nueva solicitud'),
-      h('h2', {}, 'Mis solicitudes'),
-      mias.length ? mias.map(s => tarjeta(s, false)) : h('div', { class: 'card muted' }, 'Todavía no ha hecho ninguna solicitud.'));
+      h('h2', {}, 'Mis solicitudes pendientes'),
+      mias.length ? mias.map(x => tarjeta(x, false)) : h('div', { class: 'card muted' }, 'No tiene solicitudes pendientes de validar.'),
+      gestionadas ? h('p', { class: 'muted' }, `${gestionadas} solicitud(es) ya validadas: su seguimiento (pedido, plazo, entrega) lo hace el supervisor en la Excel.`) : null);
+  }
+
+  // Vista de solo lectura para el técnico (datos y fotos de su solicitud)
+  async function detalleLectura(id) {
+    const s0 = await S.db.leerSolicitud(id);
+    if (!s0) return h('div', { class: 'card error' }, 'Solicitud no encontrada.');
+    const s = JSON.parse(JSON.stringify(s0));
+    s.lineas = (s.lineas || []).map(l => ({ ...l, fotos: [] }));
+    try { (await S.db.fotosSolicitud(id)).forEach(f => s.lineas[f.linea]?.fotos.push(f)); } catch { }
+    return h('div', {},
+      h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/material' }, '◀ Mis solicitudes')),
+      h('div', { class: 'card' }, h('h1', {}, s.codigo), h('div', { class: 'muted' }, `${s.tecnico} · ${fmtDateTime(s.creado)}`), etq(s.estado),
+        s.estado === 'rechazada' && s.motivo ? h('div', { class: 'aviso aviso-error' }, `Motivo: ${s.motivo}`) : null),
+      resumenSolo(s),
+      h('p', { class: 'muted' }, 'Solo lectura. Para cambiar algo, anule la solicitud y haga una nueva, o avise al supervisor.'));
+  }
+  function rechazadaReciente(x) {
+    if (x.estado !== 'rechazada') return false;
+    const t = Date.parse(x.validadoEn || x.editadoEn || x.creado || '');
+    return Number.isFinite(t) && Date.now() - t < 7 * 864e5;
   }
 
   function tarjeta(s, sup) {
@@ -188,10 +215,12 @@ export function crearModuloSolicitudes(ctx) {
           s.importado?.sol?.length ? h('div', { class: 'muted' }, `Excel: ${s.importado.sol.join(', ')}${s.statusExcel ? ' · ' + s.statusExcel : ''}` +
             `${s.plazo ? ' · plazo ' + s.plazo : ''}${s.entregaReal ? ' · entregado ' + s.entregaReal : ''}`) : null),
         sup ? h('button', { class: 'btn-peq', onclick: () => navegar(`#/sup/solicitudes/${s.id}`) }, s.estado === 'pendiente' ? 'Revisar' : 'Ver')
-          : s.estado === 'pendiente' ? h('button', { class: 'btn-sec btn-peq', onclick: async () => {
-            if (!confirmar('¿Anular esta solicitud?')) return;
-            try { await S.db.actualizarSolicitud(s.id, { estado: 'anulada', anuladoEn: new Date().toISOString() }); toast('Solicitud anulada'); ctx.enrutar(); } catch (e) { toast(mensajeError(e), 'error'); }
-          } }, 'Anular') : null));
+          : h('div', { class: 'col-btn' },
+            h('button', { class: 'btn-peq', onclick: () => navegar(`#/material/ver/${s.id}`) }, 'Ver'),
+            s.estado === 'pendiente' ? h('button', { class: 'btn-sec btn-peq', onclick: async () => {
+              if (!confirmar('¿Anular esta solicitud?')) return;
+              try { await S.db.actualizarSolicitud(s.id, { estado: 'anulada', anuladoEn: new Date().toISOString() }); toast('Solicitud anulada'); ctx.enrutar(); } catch (e) { toast(mensajeError(e), 'error'); }
+            } }, 'Anular') : null)));
   }
 
   function formulario() {
@@ -207,6 +236,7 @@ export function crearModuloSolicitudes(ctx) {
     };
     pintarF();
     return h('div', {},
+      h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/material' }, '◀ Mis solicitudes')),
       h('h1', {}, 'Nueva solicitud de material'),
       h('p', { class: 'muted' }, `Solicitante: ${S.user.nombre}. Lo rellenado se conserva aunque cambie de pestaña.`),
       cont, err, btn,
@@ -241,32 +271,35 @@ export function crearModuloSolicitudes(ctx) {
   }
 
   // ------------------------------------------------------------ supervisor
-  let filtroSup = 'pendiente';
   async function vistaSupSolicitudes(id) {
     await listas();
     if (id) return detalleSup(id);
-    const grupos = { pendiente: ['pendiente'], validada: ['validada'], importada: ['importada'], otras: ['rechazada', 'anulada'] };
-    const etiquetas = { pendiente: 'Por validar', validada: 'Por importar', importada: 'Importadas', otras: 'Rechazadas / anuladas' };
     const [pend, val] = await Promise.all([S.db.solicitudesPorEstado(['pendiente']), S.db.solicitudesPorEstado(['validada'])]);
-    const lista = filtroSup === 'pendiente' ? pend : filtroSup === 'validada' ? val : await S.db.solicitudesPorEstado(grupos[filtroSup]);
-    lista.sort((a, b) => (b.creado || '').localeCompare(a.creado || ''));
-    const n = { pendiente: pend.length, validada: val.length };
+    pend.sort((a, b) => (a.creado || '').localeCompare(b.creado || ''));   // la más antigua primero
     return h('div', {},
-      h('div', { class: 'chips' }, Object.keys(grupos).map(k => h('button', { type: 'button', class: 'chip' + (filtroSup === k ? ' sel' : ''),
-        onclick: () => { filtroSup = k; ctx.enrutar(); } }, etiquetas[k] + (n[k] !== undefined ? ` (${n[k]})` : '')))),
-      filtroSup === 'validada' && val.length ? h('div', { class: 'aviso aviso-info' }, 'Estas solicitudes se registran en la Excel con el botón "Importar desde la app" (módulo modApp, fase 2).') : null,
-      lista.length ? lista.slice(0, 100).map(s => tarjeta(s, true)) : h('div', { class: 'card muted' }, 'No hay solicitudes en este apartado.'),
-      filtroSup === 'importada' ? h('div', { class: 'card' }, h('h3', {}, 'Mantenimiento de fotos'),
-        h('p', { class: 'muted' }, `Borra las fotos de las solicitudes registradas en la Excel hace más de ${DIAS_CONSERVAR_FOTOS} días (el plan gratuito de Firebase tiene 1 GB).`),
-        h('button', { class: 'btn-sec', onclick: async e => {
-          const lim = new Date(Date.now() - DIAS_CONSERVAR_FOTOS * 864e5).toISOString();
-          const viejas = lista.filter(s => s.nFotos > 0 && (s.importado?.en || '') < lim);
-          if (!viejas.length) return toast('No hay fotos antiguas que borrar');
-          if (!confirmar(`¿Borrar las fotos de ${viejas.length} solicitud(es)?`)) return;
-          e.target.disabled = true; let tot = 0;
-          for (const s of viejas) { tot += await S.db.borrarFotosSolicitud(s.id); await S.db.actualizarSolicitud(s.id, { nFotos: 0, fotosBorradas: new Date().toISOString() }); }
-          toast(`${tot} foto(s) borradas`); ctx.enrutar();
-        } }, 'Borrar fotos antiguas')) : null);
+      h('h2', {}, `Por validar (${pend.length})`),
+      pend.length ? pend.map(x => tarjeta(x, true)) : h('div', { class: 'card muted' }, 'No hay solicitudes pendientes de validar.'),
+      val.length ? h('div', { class: 'aviso aviso-info' }, `${val.length} solicitud(es) validada(s) esperando a la Excel: pulse IMPORTAR DESDE APP en la Excel de solicitudes. El seguimiento posterior se hace en la Excel.`) : null,
+      // Excepción: si la Excel no puede importar una validada (p. ej. centro de coste fuera de SETUP), desde aquí se corrige o se devuelve a pendiente
+      val.length ? h('details', { class: 'card' }, h('summary', {}, `Validadas sin importar (${val.length}) · corregir o devolver a pendiente`), val.map(x => tarjeta(x, true))) : null);
+  }
+
+  // ---- utilidades para el apartado Más > Sincronización
+  async function recargarListas() { L = null; return listas(); }
+  async function contar() {
+    const [p, v] = await Promise.all([S.db.solicitudesPorEstado(['pendiente']), S.db.solicitudesPorEstado(['validada'])]);
+    return { pendiente: p.length, validada: v.length };
+  }
+  async function borrarFotosAntiguas() {
+    const lista = await S.db.solicitudesPorEstado(['importada', 'rechazada', 'anulada']);
+    const lim = new Date(Date.now() - DIAS_CONSERVAR_FOTOS * 864e5).toISOString();
+    const viejas = lista.filter(x => x.nFotos > 0 && ((x.importado?.en || x.validadoEn || x.anuladoEn || x.creado || '') < lim));
+    if (!viejas.length) { toast('No hay fotos antiguas que borrar'); return 0; }
+    if (!confirmar(`¿Borrar las fotos de ${viejas.length} solicitud(es)?`)) return 0;
+    let tot = 0;
+    for (const x of viejas) { tot += await S.db.borrarFotosSolicitud(x.id); await S.db.actualizarSolicitud(x.id, { nFotos: 0, fotosBorradas: new Date().toISOString() }); }
+    toast(`${tot} foto(s) borradas`);
+    return tot;
   }
 
   async function detalleSup(id) {
@@ -310,7 +343,7 @@ export function crearModuloSolicitudes(ctx) {
         } }, '✔ Validar'),
         h('button', { class: 'btn-sec', onclick: () => guardar({}, 'Cambios guardados') }, 'Guardar sin validar'),
         h('button', { class: 'btn-rojo', onclick: () => {
-          const m = window.prompt('Motivo del rechazo (lo verá el técnico):'); if (!m || !m.trim()) return;
+          const m = window.prompt(tr('Motivo del rechazo (lo verá el técnico):')); if (!m || !m.trim()) return;
           guardar({ estado: 'rechazada', motivo: m.trim(), validadoPor: S.user.nombre, validadoEn: new Date().toISOString() }, 'Solicitud rechazada');
         } }, 'Rechazar'),
         s.estado === 'validada' ? h('button', { class: 'btn-sec', onclick: () => guardar({ estado: 'pendiente' }, 'Devuelta a pendiente') }, 'Devolver a pendiente') : null) : null);
@@ -327,5 +360,6 @@ export function crearModuloSolicitudes(ctx) {
         l.fotos.length ? h('div', { class: 'fotos' }, l.fotos.map(f => h('div', { class: 'th' }, h('img', { src: f.data, onclick: () => verFoto(f.data) })))) : null)));
   }
 
-  return { vistaMaterial, vistaSupSolicitudes, limpiar, recuperar, hayBorrador: () => !!F };
+  return { vistaMaterial, vistaSupSolicitudes, limpiar, recuperar, hayBorrador: () => !!F,
+    rechazadaReciente, recargarListas, contar, borrarFotosAntiguas, listas };
 }

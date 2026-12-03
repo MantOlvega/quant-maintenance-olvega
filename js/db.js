@@ -40,6 +40,9 @@ export async function crearFirebaseDB() {
         try {
           const p = await perfil(user.uid);
           if (!p || p.activo === false) { await fb.signOut(auth); return cb(null, 'Usuario sin acceso o desactivado.'); }
+          // Fecha del último inicio de sesión con contraseña (no cambia al renovar la sesión)
+          const t = Date.parse(user.metadata?.lastSignInTime || '');
+          p.ultimoLogin = Number.isFinite(t) ? new Date(t).toISOString() : null;
           cb(p);
         } catch (e) { cb(null, 'Sin permiso para leer el perfil: ' + e.message); }
       });
@@ -157,6 +160,8 @@ export function crearDemoDB() {
     { rid: 'RCA+-20261117-2240', nivel: 3, fecha: '2026-11-17', horas: 9.25, area: 'Sala compresores', equipo: 'Compresor GA 55VSD+FF', componente: 'Rodamiento motor', modo: 'Sobrecalentamiento', tecnico: 'Rafael Nieto', usuario: 'rnieto' },
   ];
   let actual = null, cb = () => {};
+  // Prueba del aviso de 30 días en modo demo: ?demo=1&caducada=1
+  const forzarCaducada = new URLSearchParams(location.search).has('caducada');
 
   // Planificación de ejemplo: rotación de la Excel desde la semana 1 del año en curso.
   const { year, week } = isoWeek();
@@ -181,12 +186,16 @@ export function crearDemoDB() {
 
   return {
     modo: 'demo',
-    onAuth(f) { cb = f; setTimeout(() => cb(actual), 0); },
+    onAuth(f) {
+      cb = f;
+      if (forzarCaducada) actual = { ...users[1], ultimoLogin: new Date(Date.now() - 40 * 864e5).toISOString() };
+      setTimeout(() => cb(actual), 0);
+    },
     async login(u, p) {
       const us = users.find(x => x.usuario === u.trim().toLowerCase());
       if (!us || pass[us.usuario] !== p) throw { code: 'auth/invalid-credential' };
       if (us.activo === false) throw { code: 'auth/user-disabled' };
-      actual = us; cb(copia(us));
+      actual = { ...us, ultimoLogin: new Date().toISOString() }; cb(copia(actual));
     },
     async logout() { actual = null; cb(null); },
     async cambiarPassword(a, n) { if (pass[actual.usuario] !== a) throw { code: 'auth/wrong-password' }; pass[actual.usuario] = n; },

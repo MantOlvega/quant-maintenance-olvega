@@ -6,6 +6,7 @@
 //  área, equipo, componente, modo de falla, técnico) para estadísticas.
 // =====================================================================
 import { h, toast, confirmar, comprimirFoto, fmtDate, fmtDateTime, pad2 } from './utils.js';
+import { tr } from './i18n.js';
 import { NIVELES, RCA_UMBRALES_DEF, AREAS, EQUIPOS, DISCIPLINAS, FRECUENCIAS, MODOS_FALLA, SINTOMAS, CAUSAS_PRIMARIAS,
   ACCIONES_INMEDIATAS, TIPOS_RAIZ, MECANISMOS, ISHIKAWA, TIPOS_ACCION, SEGUIMIENTO_SEMANAS, AYUDA, PREGUNTAS, PREGUNTAS_FASE } from './rca-data.js';
 import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js';
@@ -149,19 +150,19 @@ export function crearModuloRCA(ctx) {
     const acc = accionesValidas();
     const partes = [];
     const ot = R.ot ? (/^ot/i.test(R.ot.trim()) ? R.ot.trim() : `OT ${R.ot.trim()}`) : '';
-    partes.push(`El ${R.inicio ? fmtDateTime(R.inicio) : '—'} se produjo un paro de ${fmtH(hh)} en ${R.equipo || 'el equipo'}${R.area && R.area !== R.equipo ? ` (${R.area})` : ''}${ot ? `, ${ot}` : ''}.`);
+    partes.push(`El ${R.inicio ? fmtDateTime(R.inicio) : '—'} se produjo un paro de ${fmtH(hh)} en ${R.equipo || tr('el equipo')}${R.area && R.area !== R.equipo ? ` (${R.area})` : ''}${ot ? `, ${ot}` : ''}.`);
     if (enunciado()) partes.push(`Problema: ${enunciado()}.`);
-    if (R.sintomas.length || R.sintomaTxt) partes.push(`Síntomas observados: ${[...R.sintomas, R.sintomaTxt].filter(Boolean).join(', ').toLowerCase()}.`);
-    if (R.mecanismo && R.mecanismo !== 'No aplica / desconocido') partes.push(`Mecanismo físico de falla: ${R.mecanismo.toLowerCase()}.`);
+    if (R.sintomas.length || R.sintomaTxt) partes.push(`Síntomas observados: ${[...R.sintomas.map(tr), R.sintomaTxt].filter(Boolean).join(', ').toLowerCase()}.`);
+    if (R.mecanismo && R.mecanismo !== 'No aplica / desconocido') partes.push(`Mecanismo físico de falla: ${tr(R.mecanismo).toLowerCase()}.`);
     if (R.nivel === 3) {
       const n = causasIshi().length, an = causasIshi().filter(c => c.star).length, conf = causasIshi().filter(c => c.veredicto === 'Confirmada').length;
       partes.push(`Se identificaron ${n} causas posibles (Ishikawa 6M); ${an} se analizaron con 5 porqués y ${conf} quedaron confirmadas por evidencias.`);
     } else if (porquesHechos()) partes.push(`Análisis de 5 porqués: ${R.porques.filter(p => p.trim()).join(' → ')}.`);
-    if (raices.length) partes.push(`Causa${raices.length > 1 ? 's' : ''} raíz más probable${raices.length > 1 ? 's' : ''}: ${raices.map((r, i) => `${raices.length > 1 ? `(${i + 1}) ` : ''}${r.texto}${r.tipo ? ` [${r.tipo}]` : ''}`).join('; ')}.`);
-    if (R.accionEjecutada.length || R.accionEjecutadaTxt) partes.push(`Acción inmediata: ${[...R.accionEjecutada, R.accionEjecutadaTxt].filter(Boolean).join(', ').toLowerCase()}.`);
+    if (raices.length) partes.push(`Causa${raices.length > 1 ? 's' : ''} raíz más probable${raices.length > 1 ? 's' : ''}: ${raices.map((r, i) => `${raices.length > 1 ? `(${i + 1}) ` : ''}${r.texto}${r.tipo ? ` [${tr(r.tipo)}]` : ''}`).join('; ')}.`);
+    if (R.accionEjecutada.length || R.accionEjecutadaTxt) partes.push(`Acción inmediata: ${[...R.accionEjecutada.map(tr), R.accionEjecutadaTxt].filter(Boolean).join(', ').toLowerCase()}.`);
     if (acc.length) partes.push(`Acciones para evitar la recurrencia: ${acc.map(a => `${a.desc}${a.resp ? ` (${a.resp}${a.fecha ? ', ' + fmtDate(a.fecha) : ''})` : ''}`).join('; ')}.`);
     if (R.nivel === 3) partes.push(`Seguimiento de eficacia a +${SEGUIMIENTO_SEMANAS.join(', +')} semanas.`);
-    return partes.join(' ');
+    return partes.map(tr).join(' ');
   }
 
   // Lista de comprobación de calidad (criterios de la formación PPI)

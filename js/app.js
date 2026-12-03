@@ -2,12 +2,14 @@
 //  Quant Maintenance - Olvega · aplicación principal
 // =====================================================================
 import { APP_NOMBRE } from './config.js';
-const APP_VERSION = '1.4.1';   // versión de la app (config.js ya no la define)
+const APP_VERSION = '1.5.0';   // versión de la app (config.js ya no la define)
 import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js';
 import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js';
 import { h, toast, confirmar, isoWeek, weeksInYear, weekKey, asigId, rangoSemana, pad2, fmtDate, fmtDateTime,
   todayISO, comprimirFoto, monthOfWeek } from './utils.js';
 import { crearModuloRCA } from './rca.js';
+import { crearModuloMas } from './mas.js';
+import { iniciarTraduccion, tr } from './i18n.js';
 import { crearModuloSolicitudes } from './solicitudes.js';
 import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js';
 import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js';
@@ -22,6 +24,8 @@ function limpiarR() { if (S.user) { cancelarDiferido(kR()); borrarBorrador(kR())
 const RUTA_KEY = 'qmo_ruta';
 let RCA = null;   // módulo RCA (se crea en iniciar)
 let SOL = null;   // módulo solicitud de material
+let MAS = null;   // apartado Más (ayuda, apariencia, idioma, soporte, sincronización)
+const DIAS_CLAVE = 30;   // cada cuántos días se exige volver a escribir la contraseña
 function recordarRuta(r) { try { localStorage.setItem(RUTA_KEY, JSON.stringify({ r, ts: Date.now() })); } catch { } }
 function rutaRecordada() {
   try { const v = JSON.parse(localStorage.getItem(RUTA_KEY)); return v && Date.now() - v.ts < 12 * 3600e3 ? v.r : null; } catch { return null; }
@@ -36,6 +40,8 @@ async function iniciar() {
   document.querySelector('.topbar .logo')?.addEventListener('click', () => { if (S.user) navegar('#/inicio'); });
   RCA = crearModuloRCA({ S, pintar, navegar, vistaCompartir, tabsSup, mensajeError });
   SOL = crearModuloSolicitudes({ S, pintar, navegar, mensajeError, enrutar });
+  MAS = crearModuloMas({ S, pintar, navegar, enrutar, esSup, SOL, APP_VERSION, vistaCuenta, vistaUsuarios, cerrarSesion });
+  iniciarTraduccion();
   const demo = new URLSearchParams(location.search).has('demo');
   if (demo) {
     S.db = crearDemoDB();
@@ -47,9 +53,14 @@ async function iniciar() {
     return pintar(vistaSinConfigurar());
   }
   S.db.onAuth(async (perfil, err) => {
+    if (perfil && claveCaducada(perfil)) {
+      perfil = null; err = S.msgLogin = `Por seguridad, vuelva a escribir su contraseña (se pide cada ${DIAS_CLAVE} días).`;
+      try { await S.db.logout(); } catch { }
+    }
     S.user = perfil;
     pintarUsuarioTop();
-    if (!perfil) { S.form = null; S.registro = null; S.sucioC = S.sucioR = false; mostrarNav(false); pintar(await vistaLogin(err)); return; }
+    if (!perfil) { S.form = null; S.registro = null; S.sucioC = S.sucioR = false; mostrarNav(false); pintar(await vistaLogin(err || S.msgLogin)); return; }
+    S.msgLogin = '';
     // Configuración y borradores en paralelo (antes iban uno tras otro)
     const [cfg, bc, br, brca, bsol] = await Promise.all([S.db.leerConfig().catch(() => ({})), leerBorrador(kC()), leerBorrador(kR()), RCA.recuperar(), SOL.recuperar()]);
     S.envio = cfg || {};
@@ -70,29 +81,41 @@ async function iniciar() {
 
 const kids = (...c) => c.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false);
 const rc = (el, ...c) => el.replaceChildren(...kids(c));
+// Contraseña obligatoria cada DIAS_CLAVE días (fecha del último inicio de sesión con contraseña, guardada por Firebase)
+function claveCaducada(p) {
+  const t = Date.parse(p?.ultimoLogin || '');
+  return Number.isFinite(t) && Date.now() - t > DIAS_CLAVE * 864e5;
+}
+function vigilarClave() {
+  if (S.user && claveCaducada(S.user)) {
+    S.msgLogin = `Por seguridad, vuelva a escribir su contraseña (se pide cada ${DIAS_CLAVE} días).`;
+    S.db.logout();
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') vigilarClave(); });
+setInterval(vigilarClave, 60 * 60e3);
+
 function navegar(hash) { if (location.hash === hash) enrutar(); else location.hash = hash; }
 function pintar(...nodos) { const v = $view(); rc(v, ...nodos); window.scrollTo(0, 0); }
 
 function pintarUsuarioTop() {
   const el = document.getElementById('usuario-top');
   rc(el, );
-  if (S.user) el.append(h('a', { href: '#/cuenta', class: 'user-link', title: 'Mi cuenta' }, h('b', {}, S.user.nombre), S.user.rol === 'supervisor' ? 'Supervisor · cuenta' : 'Técnico · cuenta'));
+  if (S.user) el.append(h('a', { href: '#/mas/cuenta', class: 'user-link', title: 'Mi cuenta' }, h('b', {}, S.user.nombre), S.user.rol === 'supervisor' ? 'Supervisor' : 'Técnico'));
 }
 
 function mostrarNav(ver) {
   const nav = document.getElementById('nav');
   nav.classList.toggle('hidden', !ver);
   if (!ver) return;
-  const items = [['#/inicio', '🏠', 'Inicio'], ['#/5s', '✓', '5S'], ['#/registro', '📋', 'Registro'], ['#/rca', '🔍', 'RCA'], ['#/material', '📦', 'Material']];
-  if (esSup()) items.push(['#/sup/plan', '📅', 'Supervisor']);
-  else items.push(['#/cuenta', '👤', 'Cuenta']);
+  const items = [['#/inicio', '🏠', 'Inicio'], ['#/mas', '☰', 'Más']];
   rc(nav, ...items.map(([href, ic, t]) => h('a', { href, 'data-r': href }, h('span', { class: 'ic' }, ic), t)));
 }
 function marcarNav() {
   const r = location.hash;
   document.querySelectorAll('#nav a').forEach(a => {
-    const base = a.dataset.r.startsWith('#/sup') ? '#/sup' : a.dataset.r;
-    a.classList.toggle('activo', r.startsWith(base));
+    const enMas = r.startsWith('#/mas') || r.startsWith('#/cuenta');
+    a.classList.toggle('activo', a.dataset.r === '#/mas' ? enMas : !enMas);
   });
 }
 
@@ -115,18 +138,20 @@ async function enrutar() {
     if (a === '5s') return pintarSi(await vista5S());
     if (a === 'registro') return pintarSi(vistaRegistro());
     if (a === 'rca') return pintarSi(await RCA.vistaRCA());
-    if (a === 'material') return pintarSi(await SOL.vistaMaterial(b));
-    if (a === 'cuenta') return pintarSi(vistaCuenta());
+    if (a === 'material') return pintarSi(await SOL.vistaMaterial(b, c));
+    if (a === 'cuenta') return navegar('#/mas/cuenta');
+    if (a === 'mas') return pintarSi(await MAS.vista(b));
     if (a === 'sup' && esSup()) {
+      if (!b) return pintarSi(await vistaSupInicio());
+      if (b === 'usuarios') return navegar('#/mas/usuarios');
       const tabs = tabsSup(b);
       if (b === 'stats') return pintarSi(tabs, await vistaStats(c));
       if (b === 'acciones') return pintarSi(tabs, await vistaAcciones());
-      if (b === 'usuarios') return pintarSi(tabs, await vistaUsuarios());
       if (b === 'rca') return pintarSi(tabs, await RCA.vistaSupRCA(c));
       if (b === 'solicitudes') return pintarSi(tabs, await SOL.vistaSupSolicitudes(c));
       return pintarSi(tabs, await vistaPlan(c));
     }
-    location.hash = '#/5s';
+    location.hash = '#/inicio';
   } catch (e) {
     console.error(e);
     pintarSi(h('div', { class: 'card' }, h('div', { class: 'error' }, 'Error: ' + mensajeError(e)), h('button', { class: 'btn-sec btn-bloque', onclick: enrutar }, 'Reintentar')));
@@ -134,12 +159,29 @@ async function enrutar() {
 }
 
 // ------------------------------------------------------------ portada
+function tile(href, ic, tit, txt, b, color) {
+  return h('a', { class: 'tile', href, style: { borderTopColor: color } }, h('div', { class: 'tile-ic' }, ic), b, h('div', { class: 'tile-t' }, tit), h('div', { class: 'tile-d' }, txt));
+}
+// Portada del supervisor (mismo formato que Inicio)
+async function vistaSupInicio() {
+  const bSol = h('span', { class: 'badge hidden' });
+  S.db.solicitudesPorEstado(['pendiente']).then(l => { if (l.length) { bSol.textContent = l.length; bSol.classList.remove('hidden'); } }).catch(() => {});
+  return h('div', {},
+    h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/inicio' }, '◀ Inicio')),
+    h('h1', {}, 'Supervisor'),
+    h('p', { class: 'sub' }, 'Planificación y seguimiento del equipo'),
+    h('div', { class: 'tiles' },
+      tile('#/sup/plan', '📅', 'Planificación', 'Calendario 5S, rotación y asignación de zonas', null, '#00C46B'),
+      tile('#/sup/stats', '📊', 'Estadísticas', 'Cumplimiento 5S por zona, semana, mes y técnico', null, '#002C5F'),
+      tile('#/sup/acciones', '📝', 'Plan de acción', 'Acciones 5S y PDF para el tablero', null, '#2494A2'),
+      tile('#/sup/solicitudes', '📦', 'Solicitudes', 'Validar las solicitudes de material', bSol, '#FFDC41'),
+      tile('#/sup/rca', '🔍', 'RCA', 'Umbrales, registro y Pareto de paros', null, '#F53F5B')));
+}
+
 function vistaInicioApp() {
   const { year, week } = hoy();
   const badge = () => h('span', { class: 'badge hidden' });
   const b5s = badge(), bMat = badge(), bSup = badge();
-  const tile = (href, ic, tit, txt, b, color) => h('a', { class: 'tile', href, style: { borderTopColor: color } },
-    h('div', { class: 'tile-ic' }, ic), b, h('div', { class: 'tile-t' }, tit), h('div', { class: 'tile-d' }, txt));
   const vista = h('div', {},
     h('h1', {}, `Hola, ${S.user.nombre.split(' ')[0]}`),
     h('p', { class: 'sub' }, `${APP_NOMBRE} · semana W${pad2(week)}/${year}`),
@@ -148,15 +190,15 @@ function vistaInicioApp() {
       tile('#/registro', '📋', 'Registro diario', 'Ronda diaria de mantenimiento', null, '#002C5F'),
       tile('#/rca', '🔍', 'RCA', 'Análisis de causa raíz de paros', null, '#2494A2'),
       tile('#/material', '📦', 'Material', 'Solicitud de material con fotos', bMat, '#FFDC41'),
-      esSup() ? tile('#/sup/plan', '📅', 'Supervisor', 'Planificación, estadísticas, solicitudes…', bSup, '#4D4F53') : null,
-      tile('#/cuenta', '👤', 'Mi cuenta', 'Contraseña y cierre de sesión', null, '#ADAFAF')));
+      esSup() ? tile('#/sup', '📅', 'Supervisor', 'Planificación, estadísticas, solicitudes…', bSup, '#4D4F53') : null),
+    MAS.avisoRecorrido());
   const poner = (el, n, txt) => { if (n > 0) { el.textContent = txt ?? String(n); el.classList.remove('hidden'); } };
   // Avisos (no bloquean la portada)
   S.db.asignacionesUsuario(S.user.usuario).then(l => {
     const k = weekKey(year, week);
     poner(b5s, l.filter(a => a.estado === 'pendiente' && weekKey(a.year, a.week) <= k).length);
   }).catch(() => {});
-  S.db.solicitudesUsuario(S.user.usuario).then(l => poner(bMat, l.filter(x => x.estado === 'rechazada' && !x.vistoRechazo).length, '!')).catch(() => {});
+  S.db.solicitudesUsuario(S.user.usuario).then(l => poner(bMat, l.filter(x => SOL.rechazadaReciente(x)).length, '!')).catch(() => {});
   if (esSup()) S.db.solicitudesPorEstado(['pendiente']).then(l => poner(bSup, l.length)).catch(() => {});
   return vista;
 }
@@ -493,6 +535,11 @@ async function concluirRegistro(err, btn) {
 }
 
 // ------------------------------------------------------------ cuenta
+async function cerrarSesion(preguntar) {
+  if (preguntar && (S.sucioC || S.sucioR || S.sucioRCA || S.sucioSol) && !confirmar('Hay formularios sin terminar. Al cerrar sesión se borrarán. ¿Continuar?')) return;
+  limpiarC(); limpiarR(); RCA.limpiar(); SOL.limpiar(); S._usuarios = null; try { localStorage.removeItem(RUTA_KEY); } catch { }
+  await S.db.logout(); location.hash = '';
+}
 function vistaCuenta() {
   const a = h('input', { type: 'password' }), n = h('input', { type: 'password' }), n2 = h('input', { type: 'password' });
   const err = h('div', { class: 'error' });
@@ -507,20 +554,19 @@ function vistaCuenta() {
         try { await S.db.cambiarPassword(a.value, n.value); toast('Contraseña cambiada'); a.value = n.value = n2.value = ''; }
         catch (e) { err.textContent = mensajeError(e); }
       } }, 'Cambiar'), err),
-    h('button', { class: 'btn-rojo btn-bloque', onclick: async () => {
-      if ((S.sucioC || S.sucioR || S.sucioRCA || S.sucioSol) && !confirmar('Hay formularios sin terminar. Al cerrar sesión se borrarán. ¿Continuar?')) return;
-      limpiarC(); limpiarR(); RCA.limpiar(); SOL.limpiar(); S._usuarios = null; try { localStorage.removeItem(RUTA_KEY); } catch { }
-      await S.db.logout(); location.hash = '';
-    } }, 'Cerrar sesión'),
+    h('div', { class: 'card' }, h('h3', {}, 'Seguridad'),
+      h('p', { class: 'muted' }, `Por seguridad, la contraseña se pide de nuevo cada ${DIAS_CLAVE} días en cada dispositivo.`),
+      S.user.ultimoLogin ? h('p', {}, `Último inicio de sesión con contraseña: ${fmtDateTime(S.user.ultimoLogin)}`,
+        h('br'), `Se pedirá de nuevo a partir del ${fmtDate(new Date(Date.parse(S.user.ultimoLogin) + DIAS_CLAVE * 864e5))}`) : null),
+    h('button', { class: 'btn-rojo btn-bloque', onclick: () => cerrarSesion(true) }, 'Cerrar sesión'),
     h('p', { class: 'muted', style: { textAlign: 'center', marginTop: '16px' } }, `${APP_NOMBRE} · v${APP_VERSION} · ${S.db.modo === 'demo' ? 'modo demostración' : 'Firebase'}`));
 }
 
 // ============================================================ SUPERVISOR
+const TITULOS_SUP = { plan: 'Planificación', stats: 'Estadísticas', acciones: 'Plan de acción', solicitudes: 'Solicitudes', rca: 'RCA' };
 function tabsSup(actual = 'plan') {
-  const t = [['plan', 'Planificación'], ['stats', 'Estadísticas'], ['acciones', 'Plan de acción'], ['solicitudes', 'Solicitudes'], ['rca', 'RCA'], ['usuarios', 'Usuarios']];
-  return h('div', { class: 'tabs' }, t.map(([k, l]) => h('a', { href: `#/sup/${k}`, class: (actual || 'plan') === k ? 'activo' : '' }, l)));
+  return h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/sup' }, '◀ Supervisor'), h('span', { class: 'migas-t' }, TITULOS_SUP[actual || 'plan'] || ''));
 }
-
 function estadoCelda(a, kHoy) {
   if (!a) return { cls: '', txt: '' };
   const k = weekKey(a.year, a.week);
@@ -637,7 +683,7 @@ function panelRotacion(year, week, tecs) {
   const n = h('input', { type: 'number', min: 1, max: 53, value: 8 });
   const err = h('div', { class: 'error' });
   return h('details', { class: 'card', style: { marginTop: '12px' } },
-    h('summary', { style: { fontWeight: 700, color: 'var(--azul)', cursor: 'pointer' } }, '⟳ Generar rotación automática (varias semanas)'),
+    h('summary', { style: { fontWeight: 700, color: 'var(--azulT)', cursor: 'pointer' } }, '⟳ Generar rotación automática (varias semanas)'),
     h('p', { class: 'muted' }, 'Técnico que hace cada grupo de zonas en la semana inicial. Cada semana siguiente rota un puesto (mismo patrón que la Excel de calendario). No modifica los 5S ya realizados.'),
     GRUPOS_ROTACION.map((g, i) => h('div', {}, h('label', {}, `Zonas ${g.join(' + ')}`), sels[i])),
     h('div', { class: 'grid2' }, h('div', {}, h('label', {}, `Desde semana (${year})`), desde), h('div', {}, h('label', {}, 'Nº de semanas'), n)),
@@ -715,15 +761,15 @@ async function vistaStats(param) {
     h('div', { class: 'kpis' },
       h('div', { class: 'kpi' }, h('div', { class: 'v' }, st.plan ? `${Math.round(100 * st.hechas / st.plan)}%` : '—'), h('div', { class: 'l' }, `Realizados (${st.hechas}/${st.plan})`)),
       h('div', { class: 'kpi' }, h('div', { class: 'v' }, st.scorePct === null ? '—' : `${Math.round(st.scorePct)}%`), h('div', { class: 'l' }, 'Score total (escala 0-2)')),
-      h('div', { class: 'kpi' }, h('div', { class: 'v', style: { color: st.vencidas.length ? 'var(--rojo)' : 'var(--azul)' } }, st.vencidas.length), h('div', { class: 'l' }, 'No realizados (vencidos)'))),
+      h('div', { class: 'kpi' }, h('div', { class: 'v', style: { color: st.vencidas.length ? 'var(--rojo)' : 'var(--azulT)' } }, st.vencidas.length), h('div', { class: 'l' }, 'No realizados (vencidos)'))),
     h('div', { class: 'acciones-fila', style: { marginBottom: '10px' } }, btnPdf),
     h('h2', {}, 'Por zona y semana'),
     h('div', { class: 'scroll-x' }, h('table', { class: 'cump' },
       h('tbody', {},
         ZONAS.map(z => h('tr', {}, h('th', { class: 'zl', style: { background: z.color, color: z.texto } }, `Zona ${z.id}`),
           semanas.map(w => { const v = st.celdas[z.id][w]; return h('td', { class: cls(v) }, v ?? ''); }))),
-        h('tr', {}, h('th', { class: 'zl', style: { background: '#fff' } }, 'Total %'), semanas.map(w => h('td', {}, st.totalSemana[w] === null ? '' : Math.round(st.totalSemana[w])))),
-        h('tr', {}, h('th', { class: 'zl', style: { background: '#fff' } }, 'Semana'), semanas.map(w => h('th', {}, h('div', { class: 'wk' }, `W${w}`))))))),
+        h('tr', {}, h('th', { class: 'zl', style: { background: 'var(--sup)' } }, 'Total %'), semanas.map(w => h('td', {}, st.totalSemana[w] === null ? '' : Math.round(st.totalSemana[w])))),
+        h('tr', {}, h('th', { class: 'zl', style: { background: 'var(--sup)' } }, 'Semana'), semanas.map(w => h('th', {}, h('div', { class: 'wk' }, `W${w}`))))))),
     h('div', { class: 'leyenda' }, ESCALA.map(e => h('span', {}, h('i', { class: 'v' + e.v, style: { background: ['#F53F5B', '#FFDC41', '#00C46B'][e.v] } }), `${e.v} = ${e.t}`)), h('span', {}, h('i', { style: { background: '#E0E1DD' } }), 'P = pendiente semana actual')),
     h('h2', {}, 'Cumplimiento mensual'),
     h('div', { class: 'barras' }, st.mensual.map((m, i) => h('div', { class: 'b' }, h('div', { class: 'm' }, m === null ? '' : `${Math.round(m)}%`), h('div', { class: 'col', style: { height: `${m === null ? 0 : m * 0.8}%` } }), h('div', { class: 'm' }, MESES[i].slice(0, 3))))),
@@ -747,7 +793,7 @@ async function vistaAcciones() {
     const vencida = a.st !== 'Cerrada' && a.fechaObjetivo && a.fechaObjetivo < hoyISO;
     return h('div', { class: 'card' },
       h('div', { class: 'fila' },
-        h('span', { class: 'zona-chip', style: { background: 'var(--grisL)', color: 'var(--azul)' } }, a.item),
+        h('span', { class: 'zona-chip', style: { background: 'var(--grisL)', color: 'var(--azulT)' } }, a.item),
         h('div', { class: 'grow' },
           h('div', {}, h('b', {}, a.problema)),
           h('div', { class: 'muted' }, `Solución: ${a.solucion || '—'}`),
