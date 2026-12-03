@@ -157,7 +157,7 @@ Ayudas dentro del formulario: textos de la formación PPI, las 48 preguntas de o
 
 **Técnico** (menú inferior **Material**): tipo de solicitud (OT/ID, SERVICIO, CONSUMIBLE, REPUESTO, PREVENTIVO), OT o casilla "Aún no tengo OT", prioridad, equipo, centro de coste (opcional) y uno o varios materiales con descripción, referencia (o SIN REFERENCIA), proveedor (o NO CONOCIDO), cantidad, unidad, cantidad adicional para almacén (solo OT/ID) y hasta 3 fotos por material. Al enviar puede avisar al supervisor por WhatsApp. En "Mis solicitudes" ve el estado y el nº SOL cuando ya está en la Excel.
 
-**Supervisor** (Supervisor → **Solicitudes**): lista **Por validar** (la más antigua primero) y, desplegable, **Validadas sin importar** (para corregir o devolver a pendiente si la Excel no puede importarlas). El seguimiento posterior se hace en la Excel. Para **Validar** se exigen las mismas reglas que la macro GuardarSolicitud de la Excel: OT real ES + 7 dígitos (o tipo REPUESTO/CONSUMIBLE/PREVENTIVO con su código fijo), centro de coste de la lista, equipo, descripción ≥ 5 caracteres, referencia, proveedor, cantidad > 0 y unidad de la lista. **Rechazar** pide un motivo que ve el técnico.
+**Supervisor** (Supervisor → **Solicitudes**): **Solicitudes de los técnicos**: filtros arriba (Por validar, Por importar, En la Excel, Entregadas, Rechazadas, Anuladas, Todas) y buscador sobre todo el histórico. Desde **Por importar** se corrige o se devuelve a pendiente una validada que la Excel no puede importar. Para **Validar** se exigen las mismas reglas que la macro GuardarSolicitud de la Excel: OT real ES + 7 dígitos (o tipo REPUESTO/CONSUMIBLE/PREVENTIVO con su código fijo), centro de coste de la lista, equipo, descripción ≥ 5 caracteres, referencia, proveedor, cantidad > 0 y unidad de la lista. **Rechazar** pide un motivo que ve el técnico.
 
 **Excel** (módulo modApp.bas, sesión COMPRAS o MASTER, usuario de la app con rol supervisor):
 - **IMPORTAR DESDE APP**: registra las validadas en tSolicitudes (una fila por material; con "cantidad para almacén" crea la 2ª línea ESRRRRRRR igual que el formulario), da de alta al técnico en SOLICITANTES si no existe, marca en la app el nº SOL. ORIGEN DE REGISTRO = "App | técnico | código | #id". Si se repite, no duplica.
@@ -204,3 +204,9 @@ Editar o subir los archivos en GitHub (Add file → Upload files, misma ruta) y 
 - Solicitudes: técnico y supervisor ven solo las pendientes (rechazadas 7 días); el técnico puede abrirlas en solo lectura.
 - Manuales en PDF dentro de la app: carpeta `docs/`.
 - Traducciones: `js/i18n-en.js` (clave = texto exacto en castellano).
+
+## Versión 1.6 (diciembre 2026)
+
+- Supervisor: la tarjeta pasa a llamarse **Solicitudes de los técnicos**; filtros por estado arriba y buscador; se ve todo el histórico (no se borra nada).
+- Técnico: **Mis solicitudes** con todos los estados; rechazadas y anuladas visibles 15 días, entregadas 7 días (`DIAS_VISIBLE` en `js/solicitudes.js`). **🔎 Historial / buscar** con todas; **🔁 Re-solicitar** crea una nueva pendiente con los mismos datos y fotos (campo `reSolicitudDe`).
+- Los imports entre archivos de la app llevan `?v=1.6.0` para que una actualización renueve todos los archivos a la vez.

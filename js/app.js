@@ -1,18 +1,18 @@
 // =====================================================================
 //  Quant Maintenance - Olvega · aplicación principal
 // =====================================================================
-import { APP_NOMBRE } from './config.js';
-const APP_VERSION = '1.5.0';   // versión de la app (config.js ya no la define)
-import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js';
-import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js';
+import { APP_NOMBRE } from './config.js?v=1.6.0';
+const APP_VERSION = '1.6.0';   // versión de la app (config.js ya no la define)
+import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js?v=1.6.0';
+import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js?v=1.6.0';
 import { h, toast, confirmar, isoWeek, weeksInYear, weekKey, asigId, rangoSemana, pad2, fmtDate, fmtDateTime,
-  todayISO, comprimirFoto, monthOfWeek } from './utils.js';
-import { crearModuloRCA } from './rca.js';
-import { crearModuloMas } from './mas.js';
-import { iniciarTraduccion, tr } from './i18n.js';
-import { crearModuloSolicitudes } from './solicitudes.js';
-import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js';
-import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js';
+  todayISO, comprimirFoto, monthOfWeek } from './utils.js?v=1.6.0';
+import { crearModuloRCA } from './rca.js?v=1.6.0';
+import { crearModuloMas } from './mas.js?v=1.6.0';
+import { iniciarTraduccion, tr } from './i18n.js?v=1.6.0';
+import { crearModuloSolicitudes } from './solicitudes.js?v=1.6.0';
+import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js?v=1.6.0';
+import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js?v=1.6.0';
 
 const S = { db: null, user: null, sucioC: false, sucioR: false, form: null, registro: null, envio: {} };
 // Borradores (ver borrador.js): se guardan en el móvil mientras se rellena.
@@ -174,7 +174,7 @@ async function vistaSupInicio() {
       tile('#/sup/plan', '📅', 'Planificación', 'Calendario 5S, rotación y asignación de zonas', null, '#00C46B'),
       tile('#/sup/stats', '📊', 'Estadísticas', 'Cumplimiento 5S por zona, semana, mes y técnico', null, '#002C5F'),
       tile('#/sup/acciones', '📝', 'Plan de acción', 'Acciones 5S y PDF para el tablero', null, '#2494A2'),
-      tile('#/sup/solicitudes', '📦', 'Solicitudes', 'Validar las solicitudes de material', bSol, '#FFDC41'),
+      tile('#/sup/solicitudes', '📦', 'Solicitudes de los técnicos', 'Validar, filtrar y consultar las solicitudes de material', bSol, '#FFDC41'),
       tile('#/sup/rca', '🔍', 'RCA', 'Umbrales, registro y Pareto de paros', null, '#F53F5B')));
 }
 
@@ -563,7 +563,7 @@ function vistaCuenta() {
 }
 
 // ============================================================ SUPERVISOR
-const TITULOS_SUP = { plan: 'Planificación', stats: 'Estadísticas', acciones: 'Plan de acción', solicitudes: 'Solicitudes', rca: 'RCA' };
+const TITULOS_SUP = { plan: 'Planificación', stats: 'Estadísticas', acciones: 'Plan de acción', solicitudes: 'Solicitudes de los técnicos', rca: 'RCA' };
 function tabsSup(actual = 'plan') {
   return h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/sup' }, '◀ Supervisor'), h('span', { class: 'migas-t' }, TITULOS_SUP[actual || 'plan'] || ''));
 }

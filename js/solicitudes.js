@@ -6,11 +6,11 @@
 //  Las validaciones replican modFormulario.GuardarSolicitud de la Excel
 //  para que la importación no rechace ninguna solicitud validada.
 // =====================================================================
-import { h, toast, confirmar, comprimirFoto, fmtDate, fmtDateTime, pad2 } from './utils.js';
+import { h, toast, confirmar, comprimirFoto, fmtDate, fmtDateTime, pad2 } from './utils.js?v=1.6.0';
 import { DEF_PRIORIDADES, DEF_TIPOSSOL, DEF_TIPOSCOMPRA, DEF_UNIDADES, DEF_CENTROS, DEF_EQUIPOS, DEF_PROVEEDORES,
-  OT_FIJA, COMPRA_FIJA, esOTReal, MAX_FOTOS_LINEA, DIAS_CONSERVAR_FOTOS } from './sol-data.js';
-import { tr } from './i18n.js';
-import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js';
+  OT_FIJA, COMPRA_FIJA, esOTReal, MAX_FOTOS_LINEA, DIAS_CONSERVAR_FOTOS } from './sol-data.js?v=1.6.0';
+import { tr } from './i18n.js?v=1.6.0';
+import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js?v=1.6.0';
 
 function verFoto(src) {
   const ov = h('div', { class: 'visor', onclick: () => ov.remove() }, h('img', { src }), h('div', { class: 'muted' }, 'Toque para cerrar'));
@@ -94,6 +94,7 @@ export function crearModuloSolicitudes(ctx) {
     h('option', { value: '' }, o.vacio || '— seleccionar —'), opciones.map(x => h('option', { value: x, selected: obj[k] === x }, x)));
   const campo = (label, el, hint) => h('div', { class: 'campo' }, h('label', {}, label), hint ? h('div', { class: 'hint' }, hint) : null, el);
   const etq = est => h('span', { class: 'etq ' + (ESTADOS[est]?.c || '') }, ESTADOS[est]?.t || est);
+  const etqSit = x => { const k = situacion(x); return k === 'entregada' ? h('span', { class: 'etq ok' }, 'Entregada') : k === 'anuladaExcel' ? h('span', { class: 'etq' }, 'Anulada en la Excel') : etq(x.estado); };
   const codigo = () => { const d = new Date(); const r = Math.random().toString(16).slice(2, 6).toUpperCase();
     return `APP-${String(d.getFullYear()).slice(2)}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}-${r}`; };
   const datalists = () => [h('datalist', { id: 'dl-sol-equipos' }, L.equipos.map(x => h('option', { value: x }))),
@@ -162,39 +163,129 @@ export function crearModuloSolicitudes(ctx) {
   }
 
   // ------------------------------------------------------------ técnico
+  // ---- Situación de cada solicitud (incluye el estado que envía la Excel)
+  const fechaDMY = t => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((t || '').trim()); return m ? Date.parse(`${m[3]}-${m[2]}-${m[1]}T12:00:00`) : NaN; };
+  function situacion(x) {
+    if (x.estado === 'importada' && x.finalizado) {
+      if (/ENTREGADO/i.test(x.statusExcel || '')) return 'entregada';
+      return 'anuladaExcel';                       // todas sus líneas ANULADO en la Excel
+    }
+    return x.estado;
+  }
+  // Fecha desde la que cuentan los días de visibilidad en la lista principal del técnico
+  function fechaCierre(x) {
+    const sit = situacion(x);
+    if (sit === 'entregada') {
+      const fs = String(x.entregaReal || '').split(/[,;]\s*/).map(fechaDMY).filter(Number.isFinite);
+      if (fs.length) return Math.max(...fs);
+      return Date.parse(x.sincronizadoEn || '') || Date.parse(x.creado || '');
+    }
+    if (sit === 'rechazada') return Date.parse(x.validadoEn || x.editadoEn || x.creado || '');
+    if (sit === 'anulada') return Date.parse(x.anuladoEn || x.editadoEn || x.creado || '');
+    if (sit === 'anuladaExcel') return Date.parse(x.sincronizadoEn || x.creado || '');
+    return NaN;
+  }
+  const DIAS_VISIBLE = { entregada: 7, rechazada: 15, anulada: 15, anuladaExcel: 15 };
+  function visibleEnLista(x) {
+    const d = DIAS_VISIBLE[situacion(x)];
+    if (!d) return true;                           // pendiente, validada, importada en curso
+    const t = fechaCierre(x);
+    return !Number.isFinite(t) || Date.now() - t < d * 864e5;
+  }
+  const ordenReciente = (a, b) => (b.creado || '').localeCompare(a.creado || '');
+
   async function vistaMaterial(param, id) {
     await listas();
     if (param === 'ver' && id) return detalleLectura(id);
+    if (param === 'historial') return historial();
     if (!F) await recuperar();
     if (param === 'nueva' || F) return formulario();
-    // Solo pendientes (y rechazadas de los últimos 7 días, con su motivo). El seguimiento posterior se hace en la Excel.
+    // Todas las situaciones; rechazadas y anuladas se ven 15 días y las entregadas 7 días. El resto, en Historial.
     const todas = await S.db.solicitudesUsuario(S.user.usuario);
-    const mias = todas.filter(x => x.estado === 'pendiente' || rechazadaReciente(x)).sort((a, b) => (b.creado || '').localeCompare(a.creado || ''));
-    const gestionadas = todas.filter(x => ['validada', 'importada'].includes(x.estado)).length;
+    const mias = todas.filter(visibleEnLista).sort(ordenReciente);
+    const ocultas = todas.length - mias.length;
     return h('div', {},
-      h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/inicio' }, '◀ Inicio')),
+      h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/inicio' }, '◀ Inicio'),
+        h('a', { class: 'btn btn-sec btn-peq', href: '#/material/historial', style: { marginLeft: 'auto' } }, '🔎 Historial / buscar')),
       h('h1', {}, 'Solicitud de material'),
       h('p', { class: 'sub' }, 'Pida material desde la máquina, con fotos. El supervisor la valida y pasa a la Excel de solicitudes.'),
       h('button', { class: 'btn-verde btn-bloque', onclick: () => { F = nuevo(); sucio(); navegar('#/material/nueva'); } }, '+ Nueva solicitud'),
-      h('h2', {}, 'Mis solicitudes pendientes'),
-      mias.length ? mias.map(x => tarjeta(x, false)) : h('div', { class: 'card muted' }, 'No tiene solicitudes pendientes de validar.'),
-      gestionadas ? h('p', { class: 'muted' }, `${gestionadas} solicitud(es) ya validadas: su seguimiento (pedido, plazo, entrega) lo hace el supervisor en la Excel.`) : null);
+      h('h2', {}, `Mis solicitudes (${mias.length})`),
+      mias.length ? mias.map(x => tarjeta(x, false)) : h('div', { class: 'card muted' }, 'No tiene solicitudes recientes.'),
+      h('p', { class: 'muted' }, 'Rechazadas y anuladas se muestran 15 días; entregadas, 7 días.' + (ocultas ? ` ${ocultas} más en Historial.` : '')));
   }
 
-  // Vista de solo lectura para el técnico (datos y fotos de su solicitud)
+  // ---- Historial del técnico: todas sus solicitudes, con búsqueda y filtro
+  const FILTROS_TEC = [['todas', 'Todas'], ['pendiente', 'Pendientes'], ['validada', 'Validadas'], ['importada', 'En la Excel'], ['entregada', 'Entregadas'], ['rechazada', 'Rechazadas'], ['anulada', 'Anuladas']];
+  let filtroHist = 'todas', textoHist = '';
+  const coincide = (x, txt) => {
+    if (!txt) return true;
+    const t = txt.toLowerCase();
+    return [x.codigo, x.ot, x.equipo, x.tecnico, x.tipoSol, x.statusExcel, ...(x.importado?.sol || []), ...(x.lineas || []).flatMap(l => [l.descripcion, l.referencia, l.proveedor])]
+      .some(v => String(v || '').toLowerCase().includes(t));
+  };
+  const enFiltro = (x, f) => f === 'todas' || (f === 'anulada' ? ['anulada', 'anuladaExcel'].includes(situacion(x)) : situacion(x) === f);
+  async function historial() {
+    const todas = (await S.db.solicitudesUsuario(S.user.usuario)).sort(ordenReciente);
+    const cont = h('div', {});
+    const chipsF = h('div', { class: 'chips filtros' });
+    const buscar = h('input', { type: 'search', value: textoHist, placeholder: 'Buscar: código, SOL, OT, equipo, descripción, referencia…', oninput: e => { textoHist = e.target.value; pintarH(); } });
+    function pintarH() {
+      rc(chipsF, FILTROS_TEC.map(([k, t]) => h('button', { type: 'button', class: 'chip' + (filtroHist === k ? ' sel' : ''), onclick: () => { filtroHist = k; pintarH(); } },
+        `${tr(t)} (${todas.filter(x => enFiltro(x, k)).length})`)));
+      const l = todas.filter(x => enFiltro(x, filtroHist) && coincide(x, textoHist));
+      rc(cont, l.length ? l.map(x => tarjeta(x, false)) : h('div', { class: 'card muted' }, 'Ninguna solicitud coincide con el filtro.'));
+    }
+    pintarH();
+    return h('div', {},
+      h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/material' }, '◀ Mis solicitudes'), h('span', { class: 'migas-t' }, 'Historial')),
+      h('p', { class: 'sub' }, `Todas sus solicitudes (${todas.length}). Abra una con "Ver" para consultarla o volver a pedirla con "Re-solicitar".`),
+      buscar, chipsF, cont);
+  }
+
+  // Vista de solo lectura para el técnico (datos y fotos de su solicitud) + Re-solicitar
   async function detalleLectura(id) {
     const s0 = await S.db.leerSolicitud(id);
     if (!s0) return h('div', { class: 'card error' }, 'Solicitud no encontrada.');
     const s = JSON.parse(JSON.stringify(s0));
     s.lineas = (s.lineas || []).map(l => ({ ...l, fotos: [] }));
-    try { (await S.db.fotosSolicitud(id)).forEach(f => s.lineas[f.linea]?.fotos.push(f)); } catch { }
+    let fotos = [];
+    try { fotos = await S.db.fotosSolicitud(id); fotos.forEach(f => s.lineas[f.linea]?.fotos.push(f)); } catch { }
+    const sit = situacion(s);
+    const btnRe = s.estado !== 'pendiente' ? h('button', { class: 'btn-verde btn-bloque', onclick: async e => {
+      if (!confirmar('¿Re-solicitar? Se creará una solicitud nueva, con los mismos datos y fotos, pendiente de validar por el supervisor.')) return;
+      e.target.disabled = true;
+      try {
+        const nuevaId = await resolicitar(s0, fotos);
+        toast('Nueva solicitud creada');
+        navegar(`#/material/ver/${nuevaId}`);
+      } catch (x) { e.target.disabled = false; toast(mensajeError(x), 'error'); }
+    } }, '🔁 Re-solicitar') : null;
     return h('div', {},
-      h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/material' }, '◀ Mis solicitudes')),
-      h('div', { class: 'card' }, h('h1', {}, s.codigo), h('div', { class: 'muted' }, `${s.tecnico} · ${fmtDateTime(s.creado)}`), etq(s.estado),
-        s.estado === 'rechazada' && s.motivo ? h('div', { class: 'aviso aviso-error' }, `Motivo: ${s.motivo}`) : null),
+      h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/material' }, '◀ Mis solicitudes'),
+        h('a', { class: 'btn btn-sec btn-peq', href: '#/material/historial', style: { marginLeft: 'auto' } }, '🔎 Historial')),
+      h('div', { class: 'card' }, h('h1', {}, s.codigo), h('div', { class: 'muted' }, `${s.tecnico} · ${fmtDateTime(s.creado)}`), etqSit(s),
+        s.reSolicitudDe ? h('div', { class: 'muted' }, `Re-solicitud de ${s.reSolicitudDe}`) : null,
+        s.estado === 'rechazada' && s.motivo ? h('div', { class: 'aviso aviso-error' }, `Motivo: ${s.motivo}`) : null,
+        s.importado?.sol?.length ? h('div', { class: 'muted' }, `Excel: ${s.importado.sol.join(', ')}${s.statusExcel ? ' · ' + s.statusExcel : ''}${s.plazo ? ' · plazo ' + s.plazo : ''}${s.entregaReal ? ' · entregado ' + s.entregaReal : ''}`) : null),
       resumenSolo(s),
-      h('p', { class: 'muted' }, 'Solo lectura. Para cambiar algo, anule la solicitud y haga una nueva, o avise al supervisor.'));
+      btnRe,
+      h('p', { class: 'muted' }, s.estado === 'pendiente' ? 'Solo lectura. Para cambiar algo, anule la solicitud y haga una nueva, o avise al supervisor.'
+        : sit === 'entregada' ? 'Solicitud entregada. "Re-solicitar" sirve para volver a pedir el mismo material.'
+          : 'Solo lectura. "Re-solicitar" crea una solicitud nueva con estos datos.'));
   }
+
+  // Copia una solicitud anterior como nueva, pendiente de validar (datos tal como quedaron, incluidas las correcciones del supervisor)
+  async function resolicitar(o, fotos) {
+    const lineas = (o.lineas || []).map((l, i) => ({ descripcion: l.descripcion, referencia: l.referencia, proveedor: l.proveedor, cantidad: l.cantidad, unidad: l.unidad,
+      cantAlm: l.cantAlm ?? '', nFotos: fotos.filter(f => f.linea === i).length }));
+    const fotosN = fotos.map(f => ({ linea: f.linea, data: f.data, w: f.w, h: f.h }));
+    const sol = { codigo: codigo(), creado: new Date().toISOString(), usuario: S.user.usuario, tecnico: S.user.nombre,
+      prioridad: o.prioridad, tipoSol: o.tipoSol, ot: o.ot || '', otPendiente: !!o.otPendiente && !esOTReal(o.ot), tipoCompra: o.tipoCompra || '',
+      cc: o.cc || '', equipo: o.equipo || '', obs: o.obs || '', lineas, nFotos: fotosN.length, estado: 'pendiente', reSolicitudDe: o.codigo };
+    return S.db.crearSolicitud(sol, fotosN);
+  }
+
   function rechazadaReciente(x) {
     if (x.estado !== 'rechazada') return false;
     const t = Date.parse(x.validadoEn || x.editadoEn || x.creado || '');
@@ -209,7 +300,8 @@ export function crearModuloSolicitudes(ctx) {
           h('div', {}, h('b', {}, lin[0]?.descripcion || '—'), lin.length > 1 ? h('span', { class: 'muted' }, ` + ${lin.length - 1} más`) : null),
           h('div', { class: 'muted' }, `${s.codigo} · ${fmtDateTime(s.creado)}${sup ? ' · ' + s.tecnico : ''}`),
           h('div', { class: 'muted' }, `${s.tipoSol} · ${s.otPendiente && !esOTReal(s.ot) ? 'OT pendiente' : s.ot} · ${s.equipo} · prioridad ${s.prioridad}${s.nFotos ? ` · ${s.nFotos} foto(s)` : ''}`),
-          etq(s.estado),
+          etqSit(s),
+          s.reSolicitudDe ? h('span', { class: 'etq info', style: { marginLeft: '6px' } }, '🔁 Re-solicitud') : null,
           s.otPendiente && !esOTReal(s.ot) && s.estado === 'pendiente' ? h('span', { class: 'etq mal', style: { marginLeft: '6px' } }, 'Sin OT') : null,
           s.estado === 'rechazada' && s.motivo ? h('div', { class: 'aviso aviso-error' }, `Motivo: ${s.motivo}`) : null,
           s.importado?.sol?.length ? h('div', { class: 'muted' }, `Excel: ${s.importado.sol.join(', ')}${s.statusExcel ? ' · ' + s.statusExcel : ''}` +
@@ -271,17 +363,31 @@ export function crearModuloSolicitudes(ctx) {
   }
 
   // ------------------------------------------------------------ supervisor
+  // Bandeja del supervisor: filtros por estado y búsqueda sobre todo el histórico (no se borra nada)
+  const FILTROS_SUP = [['pendiente', 'Por validar'], ['validada', 'Por importar'], ['importada', 'En la Excel'], ['entregada', 'Entregadas'],
+    ['rechazada', 'Rechazadas'], ['anulada', 'Anuladas'], ['todas', 'Todas']];
+  let filtroSup = 'pendiente', textoSup = '';
   async function vistaSupSolicitudes(id) {
     await listas();
     if (id) return detalleSup(id);
-    const [pend, val] = await Promise.all([S.db.solicitudesPorEstado(['pendiente']), S.db.solicitudesPorEstado(['validada'])]);
-    pend.sort((a, b) => (a.creado || '').localeCompare(b.creado || ''));   // la más antigua primero
+    const todas = await S.db.todasSolicitudes();
+    const cont = h('div', {});
+    const chipsF = h('div', { class: 'chips filtros' });
+    const buscar = h('input', { type: 'search', value: textoSup, placeholder: 'Buscar: técnico, código, SOL, OT, equipo, descripción…', oninput: e => { textoSup = e.target.value; pintarS(); } });
+    const nVal = todas.filter(x => x.estado === 'validada').length;
+    function pintarS() {
+      rc(chipsF, FILTROS_SUP.map(([k, t]) => h('button', { type: 'button', class: 'chip' + (filtroSup === k ? ' sel' : ''), onclick: () => { filtroSup = k; pintarS(); } },
+        `${tr(t)} (${todas.filter(x => enFiltro(x, k)).length})`)));
+      const l = todas.filter(x => enFiltro(x, filtroSup) && coincide(x, textoSup));
+      // Por validar: la más antigua primero; el resto, la más reciente primero
+      l.sort(filtroSup === 'pendiente' ? (a, b) => (a.creado || '').localeCompare(b.creado || '') : ordenReciente);
+      rc(cont, l.length ? l.map(x => tarjeta(x, true)) : h('div', { class: 'card muted' }, filtroSup === 'pendiente' ? 'No hay solicitudes pendientes de validar.' : 'Ninguna solicitud coincide con el filtro.'));
+    }
+    pintarS();
     return h('div', {},
-      h('h2', {}, `Por validar (${pend.length})`),
-      pend.length ? pend.map(x => tarjeta(x, true)) : h('div', { class: 'card muted' }, 'No hay solicitudes pendientes de validar.'),
-      val.length ? h('div', { class: 'aviso aviso-info' }, `${val.length} solicitud(es) validada(s) esperando a la Excel: pulse IMPORTAR DESDE APP en la Excel de solicitudes. El seguimiento posterior se hace en la Excel.`) : null,
-      // Excepción: si la Excel no puede importar una validada (p. ej. centro de coste fuera de SETUP), desde aquí se corrige o se devuelve a pendiente
-      val.length ? h('details', { class: 'card' }, h('summary', {}, `Validadas sin importar (${val.length}) · corregir o devolver a pendiente`), val.map(x => tarjeta(x, true))) : null);
+      chipsF, buscar,
+      nVal ? h('div', { class: 'aviso aviso-info' }, `${nVal} solicitud(es) validada(s) esperando a la Excel: pulse IMPORTAR DESDE APP en la Excel de solicitudes. El seguimiento posterior se hace en la Excel.`) : null,
+      cont);
   }
 
   // ---- utilidades para el apartado Más > Sincronización

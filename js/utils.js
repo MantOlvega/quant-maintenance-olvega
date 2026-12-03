@@ -1,4 +1,4 @@
-import { tr } from './i18n.js';
+import { tr } from './i18n.js?v=1.6.0';
 // Utilidades generales: semanas ISO, fechas, DOM, imágenes.
 
 export function isoWeek(date = new Date()) {

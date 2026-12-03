@@ -4,8 +4,8 @@
 //  El correo de soporte NO va en el código: lo configura un supervisor
 //  en Más → Soporte (se guarda en config/envio.soporteCorreo).
 // =====================================================================
-import { h, toast, fmtDateTime } from './utils.js';
-import { idioma, setIdioma, IDIOMAS, tema, setTema, TEMAS, tr } from './i18n.js';
+import { h, toast, fmtDateTime } from './utils.js?v=1.6.0';
+import { idioma, setIdioma, IDIOMAS, tema, setTema, TEMAS, tr } from './i18n.js?v=1.6.0';
 
 const SOPORTE = { anio: 2026, dev: 'Rodrigo Souza' };
 const DOCS = [
@@ -192,14 +192,14 @@ export function crearModuloMas(ctx) {
       'Use 💡 Ayuda y 🧭 Preguntas de orientación en cada paso. "Exportar PDF y enviar" genera el informe.'] },
     { t: 'Material', sup: false, p: [
       'Inicio → Material → "+ Nueva solicitud". Si aún no tiene OT, marque "Aún no tengo OT".',
-      'Puede pedir varios materiales con hasta 3 fotos cada uno. En "Mis solicitudes pendientes" puede verlas (Ver) o anularlas.',
-      'Cuando el supervisor la valida, pasa a la Excel y desaparece de la lista. Las rechazadas se ven 7 días con su motivo.'] },
+      'Puede pedir varios materiales con hasta 3 fotos cada uno. En "Mis solicitudes" las ve todas (Ver) y puede anular las pendientes.',
+      'Rechazadas y anuladas se ven 15 días; entregadas, 7 días. 🔎 Historial / buscar muestra todas: abra una y pulse "Re-solicitar" para volver a pedirla.'] },
     { t: 'Enviar un PDF', sup: false, p: [
       '"Enviar PDF" abre el menú del móvil para elegir WhatsApp o correo. "Finalizar" borra los datos: compruebe antes el envío.',
       'En un PC sin el botón "Enviar PDF", use "Descargar PDF" y adjúntelo.'] },
     { t: 'Supervisor', sup: true, p: [
-      'Inicio → Supervisor: Planificación, Estadísticas, Plan de acción, Solicitudes y RCA.',
-      'Solicitudes: revise y complete la OT real y el centro de coste, después Validar o Rechazar. Lo validado se importa en la Excel.',
+      'Inicio → Supervisor: Planificación, Estadísticas, Plan de acción, Solicitudes de los técnicos y RCA.',
+      'Solicitudes de los técnicos: los botones de arriba filtran por estado (Por validar, Validadas, En la Excel, Entregadas, Rechazadas, Anuladas, Todas) y el buscador encuentra cualquier solicitud. Revise, complete la OT real y el centro de coste, y Valide o Rechace.',
       'Usuarios está en Más → Usuarios.'] },
     { t: 'Más', sup: false, p: [
       'Apariencia: claro, oscuro o automático. Idioma: español o inglés.',

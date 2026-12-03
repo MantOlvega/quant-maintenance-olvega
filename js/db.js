@@ -6,9 +6,9 @@
 //  plan de acciones y datos de envío. Las respuestas de los checklists,
 //  las fotos y el registro diario NO se guardan (solo van en el PDF).
 // =====================================================================
-import { FIREBASE_CONFIG, DOMINIO_USUARIOS } from './config.js';
-import { asigId, isoWeek, weeksInYear } from './utils.js';
-import { GRUPOS_ROTACION } from './data.js';
+import { FIREBASE_CONFIG, DOMINIO_USUARIOS } from './config.js?v=1.6.0';
+import { asigId, isoWeek, weeksInYear } from './utils.js?v=1.6.0';
+import { GRUPOS_ROTACION } from './data.js?v=1.6.0';
 
 const emailDe = u => `${u.trim().toLowerCase()}@${DOMINIO_USUARIOS}`;
 export const usuarioValido = u => /^[a-z0-9._-]{3,30}$/.test(u);
@@ -117,6 +117,7 @@ export async function crearFirebaseDB() {
     async leerSolicitud(id) { const d = await fb.getDoc(ref('solicitudes', id)); return d.exists() ? { id, ...d.data() } : null; },
     async solicitudesUsuario(usuario) { return lista(fb.query(col('solicitudes'), fb.where('usuario', '==', usuario))); },
     async solicitudesPorEstado(estados) { return lista(fb.query(col('solicitudes'), fb.where('estado', 'in', estados))); },
+    async todasSolicitudes() { return lista(col('solicitudes')); },
     async fotosSolicitud(id) { return lista(fb.collection(fs, 'solicitudes', id, 'fotos')); },
     async borrarFotosSolicitud(id) {
       const l = await lista(fb.collection(fs, 'solicitudes', id, 'fotos'));
@@ -155,6 +156,22 @@ export function crearDemoDB() {
     tipoSol: 'OT/ID', ot: '', otPendiente: true, tipoCompra: 'Correctivo', cc: '', equipo: 'LLENADORA', obs: 'Para el cambio de mañana',
     lineas: [{ descripcion: 'RODAMIENTO 6205-2RS C3', referencia: '6205-2RSH/C3', proveedor: 'SKF', cantidad: 2, unidad: 'UND', cantAlm: '', nFotos: 0 }],
     estado: 'pendiente', nFotos: 0 });
+  // Más solicitudes de ejemplo (fechas relativas a hoy) para ver todos los estados
+  {
+    const hace = d => new Date(Date.now() - d * 864e5);
+    const iso = d => hace(d).toISOString(), dmy = d => { const x = hace(d); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`; };
+    const base = (cod, dias, desc, extra) => ({ codigo: cod, creado: iso(dias), usuario: 'jlumbreras', tecnico: 'Javier Lumbreras', prioridad: 'Media', tipoSol: 'OT/ID',
+      ot: 'ES3250101', otPendiente: false, tipoCompra: 'Correctivo', cc: '', equipo: 'ENVASADORA', obs: '', nFotos: 0,
+      lineas: [{ descripcion: desc, referencia: 'SIN REFERENCIA', proveedor: 'NO CONOCIDO', cantidad: 1, unidad: 'UND', cantAlm: '', nFotos: 0 }], ...extra });
+    sols.set('s2', base('APP-261120-0800-B001', 13, 'CORREA DENTADA HTD 8M-1200', { estado: 'importada', cc: 'MANTENIMIENTO', validadoEn: iso(12),
+      importado: { sol: ['SOL-01234'], en: iso(11) }, statusExcel: 'PEDIDO', plazo: dmy(-3), finalizado: false }));
+    sols.set('s3', base('APP-261115-1000-B002', 18, 'SENSOR INDUCTIVO M12 PNP', { estado: 'importada', cc: 'MANTENIMIENTO', validadoEn: iso(17),
+      importado: { sol: ['SOL-01210'], en: iso(16) }, statusExcel: 'ENTREGADO', entregaReal: dmy(3), finalizado: true, sincronizadoEn: iso(2) }));
+    sols.set('s4', base('APP-261101-0900-B003', 32, 'MOTORREDUCTOR 0,37 KW', { estado: 'importada', cc: 'MANTENIMIENTO', validadoEn: iso(31),
+      importado: { sol: ['SOL-01188'], en: iso(30) }, statusExcel: 'ENTREGADO', entregaReal: dmy(12), finalizado: true, sincronizadoEn: iso(12) }));
+    sols.set('s5', base('APP-261122-1100-B004', 11, 'JUNTA TÓRICA 40X3 NBR', { estado: 'rechazada', motivo: 'Hay stock en almacén', validadoEn: iso(10) }));
+    sols.set('s6', base('APP-261105-1200-B005', 28, 'FUSIBLE 10X38 4A', { estado: 'anulada', anuladoEn: iso(27) }));
+  }
   const rcas = [
     { rid: 'RCA-20261103-0815', nivel: 2, fecha: '2026-11-03', horas: 3.5, area: 'Envasadora', equipo: 'Envasadora', componente: 'Cinta de salida', modo: 'Desalineación', tecnico: 'David Ranea', usuario: 'dranea' },
     { rid: 'RCA+-20261117-2240', nivel: 3, fecha: '2026-11-17', horas: 9.25, area: 'Sala compresores', equipo: 'Compresor GA 55VSD+FF', componente: 'Rodamiento motor', modo: 'Sobrecalentamiento', tecnico: 'Rafael Nieto', usuario: 'rnieto' },
@@ -223,6 +240,7 @@ export function crearDemoDB() {
     async leerSolicitud(id) { return sols.has(id) ? { id, ...copia(sols.get(id)) } : null; },
     async solicitudesUsuario(u) { return delay([...sols.entries()].filter(([, s]) => s.usuario === u).map(([id, s]) => ({ id, ...copia(s) }))); },
     async solicitudesPorEstado(e) { return delay([...sols.entries()].filter(([, s]) => e.includes(s.estado)).map(([id, s]) => ({ id, ...copia(s) }))); },
+    async todasSolicitudes() { return delay([...sols.entries()].map(([id, s]) => ({ id, ...copia(s) }))); },
     async fotosSolicitud(id) { return delay(copia(fotosSol.get(id) || [])); },
     async borrarFotosSolicitud(id) { const n = (fotosSol.get(id) || []).length; fotosSol.delete(id); return n; },
     async listarRCA(y) { return delay(copia(rcas.filter(r => (r.fecha || '').startsWith(String(y))))); },
