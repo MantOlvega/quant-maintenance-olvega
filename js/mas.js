@@ -4,8 +4,8 @@
 //  El correo de soporte NO va en el código: lo configura un supervisor
 //  en Más → Soporte (se guarda en config/envio.soporteCorreo).
 // =====================================================================
-import { h, toast, fmtDateTime } from './utils.js?v=1.6.0';
-import { idioma, setIdioma, IDIOMAS, tema, setTema, TEMAS, tr } from './i18n.js?v=1.6.0';
+import { h, toast, fmtDateTime } from './utils.js?v=1.7.0';
+import { idioma, setIdioma, IDIOMAS, tema, setTema, TEMAS, tr } from './i18n.js?v=1.7.0';
 
 const SOPORTE = { anio: 2026, dev: 'Rodrigo Souza' };
 const DOCS = [
@@ -15,7 +15,7 @@ const DOCS = [
 ];
 
 export function crearModuloMas(ctx) {
-  const { S, navegar, esSup, SOL, APP_VERSION, vistaCuenta, vistaUsuarios } = ctx;
+  const { S, navegar, esSup, SOL, PAR, APP_VERSION, vistaCuenta, vistaUsuarios } = ctx;
   const tile = (href, ic, tit, txt, color) => h('a', { class: 'tile', href, style: { borderTopColor: color } },
     h('div', { class: 'tile-ic' }, ic), h('div', { class: 'tile-t' }, tit), h('div', { class: 'tile-d' }, txt));
   const migas = titulo => h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/mas' }, '◀ Más'), h('span', { class: 'migas-t' }, titulo));
@@ -102,7 +102,10 @@ export function crearModuloMas(ctx) {
           esSup() && n?.validada ? h('div', { class: 'aviso aviso-aviso' }, `Hay ${n.validada} solicitud(es) validada(s) esperando: abra la Excel y pulse IMPORTAR DESDE APP.`) : null),
         esSup() ? h('div', { class: 'card' }, h('h3', {}, 'Mantenimiento de fotos'),
           h('p', { class: 'muted' }, 'Borra las fotos de solicitudes ya gestionadas hace más de 90 días (el plan gratuito de Firebase tiene 1 GB). Recomendado cada trimestre.'),
-          h('button', { class: 'btn-sec', onclick: async e => { e.target.disabled = true; try { await SOL.borrarFotosAntiguas(); } finally { e.target.disabled = false; } } }, 'Borrar fotos antiguas')) : null);
+          h('button', { class: 'btn-sec', onclick: async e => { e.target.disabled = true; try { await SOL.borrarFotosAntiguas(); } finally { e.target.disabled = false; } } }, 'Borrar fotos antiguas')) : null,
+        esSup() ? h('div', { class: 'card' }, h('h3', {}, 'Partes de turno antiguos'),
+          h('p', { class: 'muted' }, 'Los partes se conservan 90 días en la app; el registro oficial es el PDF firmado. Recomendado cada mes.'),
+          h('button', { class: 'btn-sec', onclick: async e => { e.target.disabled = true; try { await PAR.borrarAntiguos(); } finally { e.target.disabled = false; } } }, 'Borrar partes de más de 90 días')) : null);
     };
     await pintarS();
     return h('div', {}, migas('Sincronización'), cont);
@@ -194,13 +197,22 @@ export function crearModuloMas(ctx) {
       'Inicio → Material → "+ Nueva solicitud". Si aún no tiene OT, marque "Aún no tengo OT".',
       'Puede pedir varios materiales con hasta 3 fotos cada uno. En "Mis solicitudes" las ve todas (Ver) y puede anular las pendientes.',
       'Rechazadas y anuladas se ven 15 días; entregadas, 7 días. 🔎 Historial / buscar muestra todas: abra una y pulse "Re-solicitar" para volver a pedirla.'] },
+    { t: 'Parte de turno', sup: false, p: [
+      'Inicio → Parte de turno: abra el parte de hoy (lo planifica el supervisor) o cree uno con "+ Nuevo parte" (fecha y turno).',
+      'Marque los 5 puntos de seguridad antes de empezar. En cada trabajo anote hora de inicio y fin, estado (F, N, P, S), tiempo de parada si hubo paro y comentarios.',
+      'Añada averías u OT nuevas con "+ Trabajo no planificado" o desde el plan de la semana. Se guarda solo.',
+      'Al terminar: "PDF para imprimir y firmar", imprímalo, pida la firma de los responsables de zona y "Entregar parte".'] },
     { t: 'Enviar un PDF', sup: false, p: [
       '"Enviar PDF" abre el menú del móvil para elegir WhatsApp o correo. "Finalizar" borra los datos: compruebe antes el envío.',
       'En un PC sin el botón "Enviar PDF", use "Descargar PDF" y adjúntelo.'] },
     { t: 'Supervisor', sup: true, p: [
       'Inicio → Supervisor: Planificación, Estadísticas, Plan de acción, Solicitudes de los técnicos y RCA.',
       'Solicitudes de los técnicos: los botones de arriba filtran por estado (Por validar, Validadas, En la Excel, Entregadas, Rechazadas, Anuladas, Todas) y el buscador encuentra cualquier solicitud. Revise, complete la OT real y el centro de coste, y Valide o Rechace.',
-      'Usuarios está en Más → Usuarios.'] },
+      'Usuarios está en Más → Usuarios. Ponga a cada técnico su código de Máximo (ej. AESJALU) para enlazarlo con el plan.'] },
+    { t: 'Partes de turno y cierre de semana', sup: true, p: [
+      'Supervisor → Partes de turno: elija el día, pulse "+ Planificar parte" en cada técnico (turno) y añada trabajos fijos, libres o del plan de la semana. "Copiar pendientes de ayer" pasa lo que quedó sin finalizar.',
+      'Supervisor → Cierre de semana: plan publicado desde la Excel "Seguimiento Programacion OLVEGA" frente a los partes. "F en parte, sin cerrar en Máximo" son las OT que hay que cerrar en Máximo antes de cerrar la semana.',
+      'Los datos de Máximo llegan cuando en la Excel se pulsa IMPORTAR MÁXIMO y PUBLICAR EN APP.'] },
     { t: 'Más', sup: false, p: [
       'Apariencia: claro, oscuro o automático. Idioma: español o inglés.',
       'Sincronización: estado de los datos y botón "Actualizar datos ahora". Soporte: versión y contacto.',
@@ -225,10 +237,11 @@ export function crearModuloMas(ctx) {
       { r: '#/inicio', s: '.tile[href="#/registro"]', t: 'Registro diario', x: 'La ronda diaria de mantenimiento, con PDF de 2 páginas.' },
       { r: '#/inicio', s: '.tile[href="#/rca"]', t: 'RCA', x: 'Análisis de causa raíz de un paro, guiado paso a paso.' },
       { r: '#/inicio', s: '.tile[href="#/material"]', t: 'Material', x: 'Pida material con fotos, aunque todavía no tenga OT.' },
+      { r: '#/inicio', s: '.tile[href="#/parte"]', t: 'Parte de turno', x: 'Registre los trabajos del turno y genere el PDF para firmar.' },
     ];
     if (esSup()) p.push(
       { r: '#/inicio', s: '.tile[href="#/sup"]', t: 'Supervisor', x: 'Su portada de supervisor. El número indica solicitudes por validar.' },
-      { r: '#/sup', s: '.tiles', t: 'Portada del supervisor', x: 'Planificación, estadísticas, plan de acción, solicitudes y RCA.' });
+      { r: '#/sup', s: '.tiles', t: 'Portada del supervisor', x: 'Planificación, estadísticas, plan de acción, solicitudes, RCA, partes de turno y cierre de semana.' });
     p.push(
       { r: '#/inicio', s: '#nav a[data-r="#/inicio"]', t: 'Inicio', x: 'Vuelve a la portada desde cualquier pantalla.' },
       { r: '#/inicio', s: '#nav a[data-r="#/mas"]', t: 'Más', x: 'Ayuda, apariencia, cuenta, sincronización, idioma y soporte.' },

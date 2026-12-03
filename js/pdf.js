@@ -1,10 +1,10 @@
 // =====================================================================
 //  Generación de PDF (jsPDF + AutoTable, en el propio móvil).
 // =====================================================================
-import { cargarImagen, fmtDate, fmtDateTime, rangoSemana, pad2, weeksInYear } from './utils.js?v=1.6.0';
-import { ZONAS, REGISTRO, ESCALA, MESES } from './data.js?v=1.6.0';
-import { APP_NOMBRE } from './config.js?v=1.6.0';
-import { envolverPDF } from './i18n.js?v=1.6.0';
+import { cargarImagen, fmtDate, fmtDateTime, rangoSemana, pad2, weeksInYear } from './utils.js?v=1.7.0';
+import { ZONAS, REGISTRO, ESCALA, MESES } from './data.js?v=1.7.0';
+import { APP_NOMBRE } from './config.js?v=1.7.0';
+import { envolverPDF } from './i18n.js?v=1.7.0';
 
 export const C = {
   azul: [0, 44, 95], verde: [0, 196, 107], rojo: [245, 63, 91], amarillo: [255, 220, 65],
@@ -361,4 +361,77 @@ export async function pdfPlanAcciones({ acciones, filtro }) {
   });
   pies(doc, 'Plan de acciones 5S');
   return aArchivo(doc, `Plan_acciones_5S_${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+// --------------------------------------------------------------- PARTE DE TURNO (para firmar en papel)
+export const SEGURIDAD_PARTE = ['Analizar los riesgos.', 'Bloquear fuentes de energía.', 'Revisar aislamiento de la zona.',
+  'Revisar estado de herramientas y equipos.', 'En caso de condición insegura no realizar la tarea.'];
+const DIAS_SEMANA = ['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
+export async function pdfParte(p) {
+  await precargarLogos();
+  const doc = nuevoDoc('landscape');
+  const W = 297;
+  const [yy, mm, dd] = p.fecha.split('-').map(Number);
+  const fecha = new Date(yy, mm - 1, dd);
+  logo(doc, LOGOS.quant, 10, 7, 10);
+  const hO = 13, wO = hO * LOGOS.olvega.w / LOGOS.olvega.h;
+  doc.addImage(LOGOS.olvega.data, 'PNG', W - 10 - wO, 5, wO, hO, undefined, 'FAST');
+  const hT = 11, wT = hT * LOGOS.tgt.w / LOGOS.tgt.h;
+  doc.addImage(LOGOS.tgt.data, 'PNG', W - 14 - wO - wT, 6, wT, hT, undefined, 'FAST');
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...C.azul);
+  doc.text('INFORME DE TURNO', 75, 12);
+  doc.setFontSize(9.5); doc.setTextColor(...C.negro);
+  doc.text(`${DIAS_SEMANA[fecha.getDay()]} ${pad2(dd)}/${pad2(mm)}/${yy}`, 75, 18);
+  doc.text(`TURNO: ${String(p.turno || '').toUpperCase()}`, 140, 18);
+  doc.text(`TÉCNICO: ${p.tecnico || ''}`, 185, 18);
+  doc.setDrawColor(...C.verde); doc.setLineWidth(0.4); doc.line(10, 21.5, W - 10, 21.5);
+  doc.setFont('helvetica', 'italic'); doc.setFontSize(7.5); doc.setTextColor(...C.gris);
+  doc.text('LA JORNADA ACABA CUANDO EL PARTE ESTÁ HECHO · Evalúa tu estado físico constantemente. Cuídate y cuida a los demás.', 10, 25.5);
+  const dur = t => {
+    if (!t.horaIni || !t.horaFin) return '';
+    const [a, b] = t.horaIni.split(':').map(Number), [c, d] = t.horaFin.split(':').map(Number);
+    let m = (c * 60 + d) - (a * 60 + b); if (m < 0) m += 1440;
+    return `${Math.floor(m / 60)}:${pad2(m % 60)}`;
+  };
+  const body = (p.tareas || []).map(t => [t.ot || '', t.desc || '', t.horaIni || t.horaFin ? `${t.horaIni || '—'} / ${t.horaFin || '—'}` : '',
+    dur(t), t.estado || '', t.parada ? `${t.parada} min` : '', '', t.comentario || '']);
+  while (body.length < 8) body.push(['', '', '', '', '', '', '', '']);
+  doc.autoTable({
+    startY: 28, theme: 'grid', margin: { left: 10, right: 10 },
+    head: [['OT', 'Descripción', 'Hora inicio / fin (1)', 'Tiempo total (2)', 'Estado OT (3)', 'Tiempo de parada (4)', 'Firma responsable zona', 'Comentarios']],
+    body,
+    styles: { fontSize: 8, cellPadding: 1.6, valign: 'middle', lineColor: C.grisM, lineWidth: 0.2, minCellHeight: 11 },
+    headStyles: { fillColor: C.azul, textColor: 255, fontStyle: 'bold', halign: 'center', minCellHeight: 8 },
+    columnStyles: { 0: { cellWidth: 22 }, 1: { cellWidth: 70 }, 2: { cellWidth: 24, halign: 'center' }, 3: { cellWidth: 17, halign: 'center' },
+      4: { cellWidth: 15, halign: 'center', fontStyle: 'bold' }, 5: { cellWidth: 18, halign: 'center' }, 6: { cellWidth: 42 }, 7: { cellWidth: 69 } },
+  });
+  let y = doc.lastAutoTable.finalY + 4;
+  if (y > 160) { doc.addPage(); y = 15; }
+  // Cambio de turno
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...C.azul);
+  doc.text('COMENTARIOS / CAMBIO DE TURNO', 10, y);
+  doc.setDrawColor(...C.grisM); doc.setLineWidth(0.2); doc.rect(10, y + 1.5, 180, 16);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...C.negro);
+  doc.text(doc.splitTextToSize(p.cambioTurno || '', 176), 12, y + 5.5);
+  // Seguridad
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...C.azul);
+  doc.text('SEGURIDAD ANTES DE INICIAR TAREA', 196, y);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C.negro);
+  SEGURIDAD_PARTE.forEach((s, i) => doc.text(`${p.seguridad?.ok ? '[X]' : '[  ]'} ${i + 1}- ${s}`, 196, y + 4.5 + i * 3.4));
+  y += 21;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...C.verde);
+  doc.text('ASEGURAR LIMPIEZA ANTES Y DESPUÉS DE CADA INTERVENCIÓN PARA GARANTIZAR LA SEGURIDAD ALIMENTARIA DEL PRODUCTO.', 10, y);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(6.8); doc.setTextColor(...C.gris);
+  ['Las tareas están asignadas a cada técnico y ordenadas por prioridades para cada uno, salvo que se indique lo contrario.',
+    '(1) Hora inicio = en averías en producción, desde que se produce el aviso. Hora fin = hora de cambiar de trabajo.',
+    '(2) Tiempo total = desde la hora del aviso, incluyendo comprobar la reparación, recoger, limpiar, firmar la OT y rellenar el parte.',
+    '(3) Estado de la OT: F = finalizado · N = no realizado · P = pendiente · S = en seguimiento.',
+    '(4) Tiempo total de parada en producción = desde el aviso hasta que la máquina vuelve a funcionar (solo en paros durante producción/limpiezas).']
+    .forEach((t, i) => doc.text(t, 10, y + 4 + i * 3.2));
+  doc.setDrawColor(...C.negro); doc.setLineWidth(0.2);
+  doc.line(200, y + 15, 245, y + 15); doc.line(250, y + 15, 287, y + 15);
+  doc.setFontSize(7.5); doc.setTextColor(...C.negro);
+  doc.text('Firma técnico', 222.5, y + 18.5, { align: 'center' }); doc.text('Recibido supervisor', 268.5, y + 18.5, { align: 'center' });
+  pies(doc, `Parte de turno ${pad2(dd)}/${pad2(mm)}/${yy} · ${p.tecnico || ''}`);
+  return aArchivo(doc, `Parte_${p.fecha}_${(p.usuario || '')}_${String(p.turno || '').replace(/ñ/g, 'n')}.pdf`);
 }

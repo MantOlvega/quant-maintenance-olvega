@@ -210,3 +210,10 @@ Editar o subir los archivos en GitHub (Add file → Upload files, misma ruta) y 
 - Supervisor: la tarjeta pasa a llamarse **Solicitudes de los técnicos**; filtros por estado arriba y buscador; se ve todo el histórico (no se borra nada).
 - Técnico: **Mis solicitudes** con todos los estados; rechazadas y anuladas visibles 15 días, entregadas 7 días (`DIAS_VISIBLE` en `js/solicitudes.js`). **🔎 Historial / buscar** con todas; **🔁 Re-solicitar** crea una nueva pendiente con los mismos datos y fotos (campo `reSolicitudDe`).
 - Los imports entre archivos de la app llevan `?v=1.6.0` para que una actualización renueve todos los archivos a la vez.
+
+## Versión 1.7 (diciembre 2026)
+
+- **Parte de turno** (sustituye al Excel "Informe de turno"): el supervisor planifica por día, turno y técnico (Supervisor → Partes de turno); el técnico registra horas, estado F/N/P/S, parada y comentarios, marca los 5 puntos de seguridad y genera el **PDF para firmar en papel**. Los partes se guardan 90 días (colección `partes`).
+- **Cierre de semana** (Supervisor): plan publicado desde la Excel **"Seguimiento Programacion OLVEGA"** (botón PUBLICAR EN APP, colección `programacion`) frente a los partes; destaca las OT finalizadas en el parte y sin cerrar en Máximo.
+- **Código de Máximo** por usuario (Más → Usuarios) para enlazar con la columna "Mano de obra" del plan.
+- Reglas de Firestore nuevas: hay que publicar `firestore.rules`.

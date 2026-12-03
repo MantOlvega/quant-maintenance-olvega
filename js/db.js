@@ -6,9 +6,9 @@
 //  plan de acciones y datos de envío. Las respuestas de los checklists,
 //  las fotos y el registro diario NO se guardan (solo van en el PDF).
 // =====================================================================
-import { FIREBASE_CONFIG, DOMINIO_USUARIOS } from './config.js?v=1.6.0';
-import { asigId, isoWeek, weeksInYear } from './utils.js?v=1.6.0';
-import { GRUPOS_ROTACION } from './data.js?v=1.6.0';
+import { FIREBASE_CONFIG, DOMINIO_USUARIOS } from './config.js?v=1.7.0';
+import { asigId, isoWeek, weeksInYear } from './utils.js?v=1.7.0';
+import { GRUPOS_ROTACION } from './data.js?v=1.7.0';
 
 const emailDe = u => `${u.trim().toLowerCase()}@${DOMINIO_USUARIOS}`;
 export const usuarioValido = u => /^[a-z0-9._-]{3,30}$/.test(u);
@@ -118,6 +118,14 @@ export async function crearFirebaseDB() {
     async solicitudesUsuario(usuario) { return lista(fb.query(col('solicitudes'), fb.where('usuario', '==', usuario))); },
     async solicitudesPorEstado(estados) { return lista(fb.query(col('solicitudes'), fb.where('estado', 'in', estados))); },
     async todasSolicitudes() { return lista(col('solicitudes')); },
+    // ---- Programación publicada desde la Excel y partes de turno
+    async leerProgramacion(id) { const d = await fb.getDoc(ref('programacion', id)); return d.exists() ? { id, ...d.data() } : null; },
+    async partesRango(desde, hasta) { return lista(fb.query(col('partes'), fb.where('fecha', '>=', desde), fb.where('fecha', '<=', hasta))); },
+    async partesUsuario(usuario) { return lista(fb.query(col('partes'), fb.where('usuario', '==', usuario))); },
+    async leerParte(id) { const d = await fb.getDoc(ref('partes', id)); return d.exists() ? { id, ...d.data() } : null; },
+    async guardarParte(id, datos) { const { id: _x, ...resto } = datos; await fb.setDoc(ref('partes', id), resto); },
+    async borrarParte(id) { await fb.deleteDoc(ref('partes', id)); },
+    async partesAnterioresA(fecha) { return lista(fb.query(col('partes'), fb.where('fecha', '<', fecha))); },
     async fotosSolicitud(id) { return lista(fb.collection(fs, 'solicitudes', id, 'fotos')); },
     async borrarFotosSolicitud(id) {
       const l = await lista(fb.collection(fs, 'solicitudes', id, 'fotos'));
@@ -139,10 +147,10 @@ export async function crearFirebaseDB() {
 export function crearDemoDB() {
   const users = [
     { uid: 'u0', nombre: 'Supervisor Demo', usuario: 'supervisor', rol: 'supervisor', activo: true, telefono: '', email: '' },
-    { uid: 'u1', nombre: 'Javier Lumbreras', usuario: 'jlumbreras', rol: 'tecnico', activo: true },
-    { uid: 'u2', nombre: 'Francisco Soriano', usuario: 'fsoriano', rol: 'tecnico', activo: true },
-    { uid: 'u3', nombre: 'Rafael Nieto', usuario: 'rnieto', rol: 'tecnico', activo: true },
-    { uid: 'u4', nombre: 'David Ranea', usuario: 'dranea', rol: 'tecnico', activo: true },
+    { uid: 'u1', nombre: 'Javier Lumbreras', usuario: 'jlumbreras', rol: 'tecnico', activo: true, codigoMaximo: 'AESJALU' },
+    { uid: 'u2', nombre: 'Francisco Soriano', usuario: 'fsoriano', rol: 'tecnico', activo: true, codigoMaximo: 'AESFRSO' },
+    { uid: 'u3', nombre: 'Rafael Nieto', usuario: 'rnieto', rol: 'tecnico', activo: true, codigoMaximo: 'AESRANI' },
+    { uid: 'u4', nombre: 'David Ranea', usuario: 'dranea', rol: 'tecnico', activo: true, codigoMaximo: 'AESDARA' },
   ];
   const pass = { supervisor: 'demo', jlumbreras: 'demo', fsoriano: 'demo', rnieto: 'demo', dranea: 'demo' };
   const asig = new Map();
@@ -198,6 +206,45 @@ export function crearDemoDB() {
       });
     });
   }
+  // Programación publicada (como la envía la macro PublicarApp) y partes de ejemplo
+  const prog = new Map(), partes = new Map();
+  {
+    const f2 = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const lunes = off => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + off * 7); return d; };
+    const descs = ['ENC-010_N2 - Preventivo mensual ENCAJADO - Formadora de cajas', 'LLE-200_N2 - Preventivo mensual LLENADORA - Conformadores',
+      'SAL-110_N1 - Preventivo semanal SALADERO - Puente grúa', 'CAL-020_N2 - Preventivo mensual CALDERA VAPOR - Bombas', 'COM-055_N3 - Preventivo trimestral COMPRESORES - GA 55',
+      'ENV-300_N2 - Preventivo mensual ENVASADORA - Baño María', 'DEP-010_N1 - Preventivo semanal DEPURADORA', 'FAB-390_N2 - Preventivo mensual FABRICACIÓN - Separador de moldes'];
+    const codigos = ['AESJALU', 'AESFRSO', 'AESRANI', 'AESDARA'];
+    [-1, 0, 1].forEach(off => {
+      const l = lunes(off), { year: y, week: w } = isoWeek(l), hoyD = new Date();
+      const ots = [];
+      for (let i = 0; i < 12; i++) {
+        const ini = new Date(l); ini.setDate(ini.getDate() + (i % 5)); ini.setHours(8 + (i % 3) * 2);
+        const fin = new Date(ini); fin.setHours(ini.getHours() + 1, 30);
+        const hecha = off < 0 ? i % 4 !== 3 : off === 0 ? (fin < hoyD && i % 3 !== 2) : false;
+        ots.push({ ot: 'ES33' + String(23000 + off * 100 + i).padStart(5, '0'), desc: descs[i % descs.length], tec: codigos[i % 4], ini: `${f2(ini)} ${String(ini.getHours()).padStart(2, '0')}:00`,
+          horas: 1.5, estado: hecha ? 'CLOSE' : 'APPR', fin: hecha ? `${f2(fin)} ${String(fin.getHours()).padStart(2, '0')}:30` : '',
+          res: hecha ? 'Cumplida' : (off < 0 ? 'No realizada (pendiente)' : 'No realizada (pendiente)') });
+      }
+      if (off === 0) ots[1].res = 'Excluida: arrastrada';
+      const comp = ots.filter(o => !o.res.startsWith('Excluida')).length, cump = ots.filter(o => o.res === 'Cumplida').length;
+      const fin = new Date(l); fin.setDate(fin.getDate() + 6);
+      prog.set(`${y}-${String(w).padStart(2, '0')}`, { clave: y * 100 + w, anio: y, semana: w, desde: f2(l), hasta: f2(fin), estado: off < 0 ? 'CERRADA' : off === 0 ? 'EN CURSO' : 'A PROGRAMAR',
+        cerrada: off < 0, kpi: { planificadas: 12, excluidas: 12 - comp, computables: comp, cumplidas: cump, enDia: Math.floor(cump / 2), enMes: cump, pct: comp ? cump / comp : 0 },
+        ots, datosHasta: `${f2(new Date())} 08:00`, publicado: `${f2(new Date())} 08:05`, publicadoPor: 'supervisor' });
+      if (off === 0) {
+        // parte de hoy de Javier, planificado por el supervisor
+        const hoyS = f2(new Date());
+        partes.set(`${hoyS}_jlumbreras_manana`, { fecha: hoyS, turno: 'Mañana', usuario: 'jlumbreras', tecnico: 'Javier Lumbreras', estado: 'planificado', creadoPor: 'Supervisor Demo',
+          tareas: [
+            { id: 't1', origen: 'fija', ot: '', desc: 'PREVENTIVOS', horaIni: '', horaFin: '', estado: '', parada: '', comentario: '' },
+            { id: 't2', origen: 'fija', ot: '', desc: 'DEPURADORA + REGISTRO DIARIO', horaIni: '', horaFin: '', estado: '', parada: '', comentario: '' },
+            { id: 't3', origen: 'plan', ot: ots[0].ot, desc: ots[0].desc, horaIni: '', horaFin: '', estado: '', parada: '', comentario: '' },
+            { id: 't4', origen: 'plan', ot: ots[2].ot, desc: ots[2].desc, horaIni: '', horaFin: '', estado: 'F', parada: '', comentario: '' }],
+          seguridad: { ok: false }, cambioTurno: '', actualizado: new Date().toISOString(), actualizadoPor: 'Supervisor Demo' });
+      }
+    });
+  }
   const copia = o => JSON.parse(JSON.stringify(o));
   const delay = v => new Promise(r => setTimeout(() => r(v), 60));
 
@@ -241,6 +288,13 @@ export function crearDemoDB() {
     async solicitudesUsuario(u) { return delay([...sols.entries()].filter(([, s]) => s.usuario === u).map(([id, s]) => ({ id, ...copia(s) }))); },
     async solicitudesPorEstado(e) { return delay([...sols.entries()].filter(([, s]) => e.includes(s.estado)).map(([id, s]) => ({ id, ...copia(s) }))); },
     async todasSolicitudes() { return delay([...sols.entries()].map(([id, s]) => ({ id, ...copia(s) }))); },
+    async leerProgramacion(id) { return delay(prog.has(id) ? { id, ...copia(prog.get(id)) } : null); },
+    async partesRango(a, b) { return delay([...partes.entries()].filter(([, p]) => p.fecha >= a && p.fecha <= b).map(([id, p]) => ({ id, ...copia(p) }))); },
+    async partesUsuario(u) { return delay([...partes.entries()].filter(([, p]) => p.usuario === u).map(([id, p]) => ({ id, ...copia(p) }))); },
+    async leerParte(id) { return delay(partes.has(id) ? { id, ...copia(partes.get(id)) } : null); },
+    async guardarParte(id, d) { const { id: _x, ...resto } = copia(d); partes.set(id, resto); },
+    async borrarParte(id) { partes.delete(id); },
+    async partesAnterioresA(f) { return delay([...partes.entries()].filter(([, p]) => p.fecha < f).map(([id, p]) => ({ id, ...copia(p) }))); },
     async fotosSolicitud(id) { return delay(copia(fotosSol.get(id) || [])); },
     async borrarFotosSolicitud(id) { const n = (fotosSol.get(id) || []).length; fotosSol.delete(id); return n; },
     async listarRCA(y) { return delay(copia(rcas.filter(r => (r.fecha || '').startsWith(String(y))))); },

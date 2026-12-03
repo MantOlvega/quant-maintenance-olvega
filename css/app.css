@@ -335,3 +335,34 @@ html[data-theme="dark"] .barras .b .col { background: #4C86C8; }
 html[data-theme="dark"] .login .logo-grande, html[data-theme="dark"] .topbar .logo, html[data-theme="dark"] .logo-soporte { background: #fff; border-radius: 6px; padding: 3px 6px; }
 html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea { background: #151A20; }
 html[data-theme="dark"] .seg .foto-btn { background: var(--sup); border-color: var(--azulT); color: var(--azulT); }
+
+/* =====================================================================
+   v1.7 · parte de turno y cierre de semana
+   ===================================================================== */
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 10px; }
+.grid3 > * { min-width: 0; }
+.tarea { border-left: 6px solid var(--grisM); }
+.tarea.hecha { border-left-color: var(--verde); }
+.tarea .fila-tit { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tarea .fila-tit .grow { flex: 1; }
+.valor-tiempo { min-height: 44px; display: flex; align-items: center; font-size: 18px; color: var(--azulT); }
+.estados-ot .chip { font-size: 13px; }
+.estados-ot .chip.sel.est-ok { background: var(--verde); border-color: var(--verde); color: #fff; }
+.estados-ot .chip.sel.est-mal { background: var(--rojo); border-color: var(--rojo); color: #fff; }
+.estados-ot .chip.sel.est-aviso { background: var(--amarillo); border-color: var(--amarillo); color: #262729; }
+.estados-ot .chip.sel.est-info { background: var(--turquesa); border-color: var(--turquesa); color: #fff; }
+.seg-pend { border-left: 6px solid var(--amarillo); }
+.seg-ok { border-left: 6px solid var(--verde); }
+.cab-parte { border-left: 10px solid var(--turquesa); }
+.cab-parte h1 { margin-top: 0; }
+.guardado { font-size: 12px; }
+.item-plan { padding: 8px 0; border-bottom: 1px dashed var(--grisL); }
+.sub-parte { padding: 6px 0; border-top: 1px dashed var(--grisL); }
+.cod-max { margin-top: 4px; min-height: 32px; padding: 4px 8px; font-size: 13px; max-width: 150px; text-transform: uppercase; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 8px 0; }
+.ot-cierre { border-left: 6px solid var(--grisM); }
+.ot-cierre.cump { border-left-color: var(--verde); }
+.ot-cierre.sincerrar { border-left-color: var(--amarillo); }
+.ot-cierre.sinparte, .ot-cierre.parte { border-left-color: var(--rojo); }
+.ot-cierre .etq { margin-top: 4px; }
+@media (max-width: 420px) { .grid3 { grid-template-columns: 1fr 1fr; } .grid3 > :last-child { grid-column: 1 / -1; } }

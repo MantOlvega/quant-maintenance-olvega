@@ -1,18 +1,19 @@
 // =====================================================================
 //  Quant Maintenance - Olvega · aplicación principal
 // =====================================================================
-import { APP_NOMBRE } from './config.js?v=1.6.0';
-const APP_VERSION = '1.6.0';   // versión de la app (config.js ya no la define)
-import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js?v=1.6.0';
-import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js?v=1.6.0';
+import { APP_NOMBRE } from './config.js?v=1.7.0';
+const APP_VERSION = '1.7.0';   // versión de la app (config.js ya no la define)
+import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js?v=1.7.0';
+import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js?v=1.7.0';
 import { h, toast, confirmar, isoWeek, weeksInYear, weekKey, asigId, rangoSemana, pad2, fmtDate, fmtDateTime,
-  todayISO, comprimirFoto, monthOfWeek } from './utils.js?v=1.6.0';
-import { crearModuloRCA } from './rca.js?v=1.6.0';
-import { crearModuloMas } from './mas.js?v=1.6.0';
-import { iniciarTraduccion, tr } from './i18n.js?v=1.6.0';
-import { crearModuloSolicitudes } from './solicitudes.js?v=1.6.0';
-import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js?v=1.6.0';
-import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js?v=1.6.0';
+  todayISO, comprimirFoto, monthOfWeek } from './utils.js?v=1.7.0';
+import { crearModuloRCA } from './rca.js?v=1.7.0';
+import { crearModuloMas } from './mas.js?v=1.7.0';
+import { iniciarTraduccion, tr } from './i18n.js?v=1.7.0';
+import { crearModuloSolicitudes } from './solicitudes.js?v=1.7.0';
+import { crearModuloPartes } from './partes.js?v=1.7.0';
+import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js?v=1.7.0';
+import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js?v=1.7.0';
 
 const S = { db: null, user: null, sucioC: false, sucioR: false, form: null, registro: null, envio: {} };
 // Borradores (ver borrador.js): se guardan en el móvil mientras se rellena.
@@ -24,7 +25,8 @@ function limpiarR() { if (S.user) { cancelarDiferido(kR()); borrarBorrador(kR())
 const RUTA_KEY = 'qmo_ruta';
 let RCA = null;   // módulo RCA (se crea en iniciar)
 let SOL = null;   // módulo solicitud de material
-let MAS = null;   // apartado Más (ayuda, apariencia, idioma, soporte, sincronización)
+let MAS = null;
+let PAR = null;   // parte de turno y cierre de semana   // apartado Más (ayuda, apariencia, idioma, soporte, sincronización)
 const DIAS_CLAVE = 30;   // cada cuántos días se exige volver a escribir la contraseña
 function recordarRuta(r) { try { localStorage.setItem(RUTA_KEY, JSON.stringify({ r, ts: Date.now() })); } catch { } }
 function rutaRecordada() {
@@ -40,7 +42,8 @@ async function iniciar() {
   document.querySelector('.topbar .logo')?.addEventListener('click', () => { if (S.user) navegar('#/inicio'); });
   RCA = crearModuloRCA({ S, pintar, navegar, vistaCompartir, tabsSup, mensajeError });
   SOL = crearModuloSolicitudes({ S, pintar, navegar, mensajeError, enrutar });
-  MAS = crearModuloMas({ S, pintar, navegar, enrutar, esSup, SOL, APP_VERSION, vistaCuenta, vistaUsuarios, cerrarSesion });
+  PAR = crearModuloPartes({ S, pintar, navegar, esSup, enrutar, mensajeError, vistaCompartir });
+  MAS = crearModuloMas({ S, pintar, navegar, enrutar, esSup, SOL, PAR, APP_VERSION, vistaCuenta, vistaUsuarios, cerrarSesion });
   iniciarTraduccion();
   const demo = new URLSearchParams(location.search).has('demo');
   if (demo) {
@@ -139,11 +142,15 @@ async function enrutar() {
     if (a === 'registro') return pintarSi(vistaRegistro());
     if (a === 'rca') return pintarSi(await RCA.vistaRCA());
     if (a === 'material') return pintarSi(await SOL.vistaMaterial(b, c));
+    if (a === 'parte') return pintarSi(await PAR.vistaTecnico(b));
     if (a === 'cuenta') return navegar('#/mas/cuenta');
     if (a === 'mas') return pintarSi(await MAS.vista(b));
     if (a === 'sup' && esSup()) {
       if (!b) return pintarSi(await vistaSupInicio());
       if (b === 'usuarios') return navegar('#/mas/usuarios');
+      if (b === 'partes') return pintarSi(await PAR.vistaSupPartes(c));
+      if (b === 'parte') return pintarSi(await PAR.editor(c, 'sup'));
+      if (b === 'cierre') return pintarSi(await PAR.vistaCierre(c));
       const tabs = tabsSup(b);
       if (b === 'stats') return pintarSi(tabs, await vistaStats(c));
       if (b === 'acciones') return pintarSi(tabs, await vistaAcciones());
@@ -175,13 +182,15 @@ async function vistaSupInicio() {
       tile('#/sup/stats', '📊', 'Estadísticas', 'Cumplimiento 5S por zona, semana, mes y técnico', null, '#002C5F'),
       tile('#/sup/acciones', '📝', 'Plan de acción', 'Acciones 5S y PDF para el tablero', null, '#2494A2'),
       tile('#/sup/solicitudes', '📦', 'Solicitudes de los técnicos', 'Validar, filtrar y consultar las solicitudes de material', bSol, '#FFDC41'),
-      tile('#/sup/rca', '🔍', 'RCA', 'Umbrales, registro y Pareto de paros', null, '#F53F5B')));
+      tile('#/sup/rca', '🔍', 'RCA', 'Umbrales, registro y Pareto de paros', null, '#F53F5B'),
+      tile('#/sup/partes', '🗒', 'Partes de turno', 'Planificar el día de cada técnico y ver lo registrado', null, '#2494A2'),
+      tile('#/sup/cierre', '🏁', 'Cierre de semana', 'Plan publicado frente a partes y estado en Máximo', null, '#00C46B')));
 }
 
 function vistaInicioApp() {
   const { year, week } = hoy();
   const badge = () => h('span', { class: 'badge hidden' });
-  const b5s = badge(), bMat = badge(), bSup = badge();
+  const b5s = badge(), bMat = badge(), bSup = badge(), bPar = badge();
   const vista = h('div', {},
     h('h1', {}, `Hola, ${S.user.nombre.split(' ')[0]}`),
     h('p', { class: 'sub' }, `${APP_NOMBRE} · semana W${pad2(week)}/${year}`),
@@ -190,6 +199,7 @@ function vistaInicioApp() {
       tile('#/registro', '📋', 'Registro diario', 'Ronda diaria de mantenimiento', null, '#002C5F'),
       tile('#/rca', '🔍', 'RCA', 'Análisis de causa raíz de paros', null, '#2494A2'),
       tile('#/material', '📦', 'Material', 'Solicitud de material con fotos', bMat, '#FFDC41'),
+      tile('#/parte', '🗒', 'Parte de turno', 'Trabajos del turno, horas y PDF para firmar', bPar, '#ADAFAF'),
       esSup() ? tile('#/sup', '📅', 'Supervisor', 'Planificación, estadísticas, solicitudes…', bSup, '#4D4F53') : null),
     MAS.avisoRecorrido());
   const poner = (el, n, txt) => { if (n > 0) { el.textContent = txt ?? String(n); el.classList.remove('hidden'); } };
@@ -200,6 +210,7 @@ function vistaInicioApp() {
   }).catch(() => {});
   S.db.solicitudesUsuario(S.user.usuario).then(l => poner(bMat, l.filter(x => SOL.rechazadaReciente(x)).length, '!')).catch(() => {});
   if (esSup()) S.db.solicitudesPorEstado(['pendiente']).then(l => poner(bSup, l.length)).catch(() => {});
+  PAR.pendientesHoy().then(n => poner(bPar, n)).catch(() => {});
   return vista;
 }
 
@@ -563,7 +574,7 @@ function vistaCuenta() {
 }
 
 // ============================================================ SUPERVISOR
-const TITULOS_SUP = { plan: 'Planificación', stats: 'Estadísticas', acciones: 'Plan de acción', solicitudes: 'Solicitudes de los técnicos', rca: 'RCA' };
+const TITULOS_SUP = { plan: 'Planificación', stats: 'Estadísticas', acciones: 'Plan de acción', solicitudes: 'Solicitudes de los técnicos', rca: 'RCA', partes: 'Partes de turno', cierre: 'Cierre de semana' };
 function tabsSup(actual = 'plan') {
   return h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/sup' }, '◀ Supervisor'), h('span', { class: 'migas-t' }, TITULOS_SUP[actual || 'plan'] || ''));
 }
@@ -868,7 +879,9 @@ async function vistaUsuarios() {
     h('div', { class: 'scroll-x' }, h('table', { class: 't' },
       h('thead', {}, h('tr', {}, ['Nombre', 'Usuario', 'Rol', 'Estado', ''].map(t => h('th', {}, t)))),
       h('tbody', {}, usuarios.map(u => h('tr', {},
-        h('td', {}, u.nombre, u.telefono ? h('div', { class: 'muted' }, u.telefono) : null),
+        h('td', {}, u.nombre, u.telefono ? h('div', { class: 'muted' }, u.telefono) : null,
+          h('input', { class: 'cod-max', value: u.codigoMaximo || '', placeholder: 'Código Máximo', title: 'Código de usuario en Máximo (ej. AESJALU)', autocapitalize: 'characters',
+            onchange: async e => { const v = e.target.value.trim().toUpperCase(); e.target.value = v; try { await S.db.actualizarUsuario(u.uid, { codigoMaximo: v }); PAR.olvidarUsuarios(); toast('Código de Máximo guardado'); } catch (x) { toast(mensajeError(x), 'error'); } } })),
         h('td', {}, u.usuario),
         h('td', {}, h('select', { disabled: u.uid === S.user.uid, onchange: async e => { await S.db.actualizarUsuario(u.uid, { rol: e.target.value }); toast('Rol actualizado'); } },
           h('option', { value: 'tecnico', selected: u.rol === 'tecnico' }, 'Técnico'), h('option', { value: 'supervisor', selected: u.rol === 'supervisor' }, 'Supervisor'))),
@@ -884,7 +897,7 @@ async function vistaUsuarios() {
       h('div', { class: 'grid2' }, h('div', {}, h('label', {}, 'Rol'), f.rol), h('div', {}, h('label', {}, 'Teléfono'), f.telefono)),
       h('label', {}, 'Correo (opcional, informativo)'), f.email,
       btn, err,
-      h('p', { class: 'muted' }, 'Entregue al usuario su nombre de usuario y contraseña inicial; puede cambiarla en "Cuenta". Si olvida la contraseña: ver GUIA.md, apartado "Contraseña olvidada".')),
+      h('p', { class: 'muted' }, 'Entregue al usuario su nombre de usuario y contraseña inicial; puede cambiarla en "Más → Mi cuenta". El código de Máximo (ej. AESJALU) enlaza al técnico con el plan publicado desde la Excel. Si olvida la contraseña: ver GUIA.md, apartado "Contraseña olvidada".')),
     h('div', { class: 'card' },
       h('h3', {}, 'Destino de los envíos'),
       h('p', { class: 'muted' }, 'Se usan en los botones "WhatsApp al supervisor" y "Correo al supervisor" de la pantalla de envío.'),

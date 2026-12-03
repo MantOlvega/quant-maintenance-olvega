@@ -74,6 +74,23 @@ service cloud.firestore {
       }
     }
 
+    // ---- Partes de turno (se conservan 90 días; el oficial es el PDF firmado) ----
+    // id "AAAA-MM-DD_usuario_turno". El supervisor planifica; el técnico rellena el suyo.
+    match /partes/{id} {
+      allow read: if supervisor() || (active() && resource.data.usuario == me().usuario);
+      allow create: if supervisor() || (active() && request.resource.data.usuario == me().usuario);
+      allow update: if supervisor()
+        || (active() && resource.data.usuario == me().usuario && request.resource.data.usuario == resource.data.usuario);
+      allow delete: if supervisor();
+    }
+
+    // ---- Programación semanal publicada desde la Excel de seguimiento ----
+    // Documentos "AAAA-SS" (semana) y "resumen-AAAA". Solo los escribe un supervisor (macro PublicarApp).
+    match /programacion/{id} {
+      allow read: if active();
+      allow write: if supervisor();
+    }
+
     // ---- Registro mínimo de RCA (el contenido solo va en el PDF) -------
     match /rca/{id} {
       allow read: if supervisor();
