@@ -366,3 +366,10 @@ html[data-theme="dark"] .seg .foto-btn { background: var(--sup); border-color: v
 .ot-cierre.sinparte, .ot-cierre.parte { border-left-color: var(--rojo); }
 .ot-cierre .etq { margin-top: 4px; }
 @media (max-width: 420px) { .grid3 { grid-template-columns: 1fr 1fr; } .grid3 > :last-child { grid-column: 1 / -1; } }
+/* v1.7.1 · horas del parte sin solaparse (los input time de Android/iOS tienen ancho mínimo propio) */
+input[type=time] { -webkit-appearance: none; appearance: none; text-align: left; line-height: 1.2; min-width: 0; width: 100%; }
+input[type=time]::-webkit-date-and-time-value { text-align: left; }
+.horas-parte { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0 10px; }
+.horas-parte > div { min-width: 0; }
+.tiempo-total { margin: 8px 0 2px; font-size: 15px; color: var(--grisT); }
+.tiempo-total b { color: var(--azulT); font-size: 17px; }

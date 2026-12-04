@@ -7,9 +7,9 @@
 //  · Cierre de semana: plan publicado (estado en Máximo) frente a partes.
 //  Los partes se guardan en Firebase (colección "partes") 90 días.
 // =====================================================================
-import { h, toast, confirmar, pad2, isoWeek, mondayOf } from './utils.js?v=1.7.0';
-import { tr } from './i18n.js?v=1.7.0';
-import { pdfParte, SEGURIDAD_PARTE } from './pdf.js?v=1.7.0';
+import { h, toast, confirmar, pad2, isoWeek, mondayOf } from './utils.js?v=1.7.1';
+import { tr } from './i18n.js?v=1.7.1';
+import { pdfParte, SEGURIDAD_PARTE } from './pdf.js?v=1.7.1';
 
 export const TURNOS = ['Mañana', 'Tarde', 'Noche', 'Partido'];
 export const DIAS_CONSERVAR_PARTES = 90;
@@ -137,10 +137,10 @@ export function crearModuloPartes(ctx) {
             h('div', {}, h('label', {}, 'OT (opcional)'), inp('ot', { placeholder: 'ES3300000', autocapitalize: 'characters' })),
             h('div', {}, h('label', {}, 'Descripción *'), h('textarea', { rows: 2, value: t.desc || '', oninput: e => { t.desc = e.target.value; marca(); } })))
           : h('div', {}, t.ot ? h('b', {}, t.ot + ' · ') : null, t.desc),
-        h('div', { class: 'grid3' },
+        h('div', { class: 'horas-parte' },
           h('div', {}, h('label', {}, 'Hora inicio'), inp('horaIni', { type: 'time' })),
-          h('div', {}, h('label', {}, 'Hora fin'), inp('horaFin', { type: 'time' })),
-          h('div', {}, h('label', {}, 'Tiempo total'), h('div', { class: 'valor-tiempo' }, tot))),
+          h('div', {}, h('label', {}, 'Hora fin'), inp('horaFin', { type: 'time' }))),
+        h('div', { class: 'tiempo-total' }, h('span', {}, tr('Tiempo total') + ': '), tot),
         h('label', {}, 'Estado de la OT'), chips,
         h('div', { class: 'grid2' },
           h('div', {}, h('label', {}, 'Tiempo de parada en producción (min)'), inp('parada', { type: 'number', min: 0, inputmode: 'numeric', placeholder: 'Solo si hubo paro' })),
