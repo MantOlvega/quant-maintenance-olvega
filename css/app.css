@@ -373,3 +373,6 @@ input[type=time]::-webkit-date-and-time-value { text-align: left; }
 .horas-parte > div { min-width: 0; }
 .tiempo-total { margin: 8px 0 2px; font-size: 15px; color: var(--grisT); }
 .tiempo-total b { color: var(--azulT); font-size: 17px; }
+/* v1.7.2 · asignar OT desde Cierre de semana */
+.asignar-ot { margin-top: 8px; padding: 10px; border: 1px dashed var(--grisM, #ADAFAF); border-radius: 8px; }
+.asignar-ot select, .asignar-ot input[type=date] { width: 100%; }

@@ -4,8 +4,8 @@
 //  El correo de soporte NO va en el código: lo configura un supervisor
 //  en Más → Soporte (se guarda en config/envio.soporteCorreo).
 // =====================================================================
-import { h, toast, fmtDateTime } from './utils.js?v=1.7.1';
-import { idioma, setIdioma, IDIOMAS, tema, setTema, TEMAS, tr } from './i18n.js?v=1.7.1';
+import { h, toast, fmtDateTime } from './utils.js?v=1.7.2';
+import { idioma, setIdioma, IDIOMAS, tema, setTema, TEMAS, tr } from './i18n.js?v=1.7.2';
 
 const SOPORTE = { anio: 2026, dev: 'Rodrigo Souza' };
 const DOCS = [
@@ -206,13 +206,14 @@ export function crearModuloMas(ctx) {
       '"Enviar PDF" abre el menú del móvil para elegir WhatsApp o correo. "Finalizar" borra los datos: compruebe antes el envío.',
       'En un PC sin el botón "Enviar PDF", use "Descargar PDF" y adjúntelo.'] },
     { t: 'Supervisor', sup: true, p: [
-      'Inicio → Supervisor: Planificación, Estadísticas, Plan de acción, Solicitudes de los técnicos y RCA.',
+      'Inicio → Supervisor: Planificar 5S, Estadística 5S, Plan de acción 5S, Solicitudes de los técnicos, RCA, Planificar Partes y Cierre de semana.',
       'Solicitudes de los técnicos: los botones de arriba filtran por estado (Por validar, Validadas, En la Excel, Entregadas, Rechazadas, Anuladas, Todas) y el buscador encuentra cualquier solicitud. Revise, complete la OT real y el centro de coste, y Valide o Rechace.',
       'Usuarios está en Más → Usuarios. Ponga a cada técnico su código de Máximo (ej. AESJALU) para enlazarlo con el plan.'] },
-    { t: 'Partes de turno y cierre de semana', sup: true, p: [
-      'Supervisor → Partes de turno: elija el día, pulse "+ Planificar parte" en cada técnico (turno) y añada trabajos fijos, libres o del plan de la semana. "Copiar pendientes de ayer" pasa lo que quedó sin finalizar.',
-      'Supervisor → Cierre de semana: plan publicado desde la Excel "Seguimiento Programacion OLVEGA" frente a los partes. "F en parte, sin cerrar en Máximo" son las OT que hay que cerrar en Máximo antes de cerrar la semana.',
-      'Los datos de Máximo llegan cuando en la Excel se pulsa IMPORTAR MÁXIMO y PUBLICAR EN APP.'] },
+    { t: 'Planificar Partes y cierre de semana', sup: true, p: [
+      'Supervisor → Planificar Partes: elija el día, pulse "+ Planificar parte" en cada técnico (turno) y añada trabajos fijos, libres o del plan de la semana. "Copiar pendientes de ayer" pasa lo que quedó sin finalizar.',
+      'Supervisor → Cierre de semana: plan publicado desde la Excel "Seguimiento Programación - OLVEGA" frente a los partes. "F en parte, sin cerrar en Máximo" son las OT que hay que cerrar en Máximo antes de cerrar la semana.',
+      'En una OT pendiente, "👷 Asignar a un técnico": elija técnico, fecha y turno. La OT se añade a su parte (si no existe, se crea como planificado) y el técnico la ve en Parte de turno.',
+      'Los datos de Máximo llegan cuando en la Excel se pulsa 2 · IMPORTAR COMPLETADAS y 4 · PUBLICAR EN APP.'] },
     { t: 'Más', sup: false, p: [
       'Apariencia: claro, oscuro o automático. Idioma: español o inglés.',
       'Sincronización: estado de los datos y botón "Actualizar datos ahora". Soporte: versión y contacto.',
@@ -241,7 +242,7 @@ export function crearModuloMas(ctx) {
     ];
     if (esSup()) p.push(
       { r: '#/inicio', s: '.tile[href="#/sup"]', t: 'Supervisor', x: 'Su portada de supervisor. El número indica solicitudes por validar.' },
-      { r: '#/sup', s: '.tiles', t: 'Portada del supervisor', x: 'Planificación, estadísticas, plan de acción, solicitudes, RCA, partes de turno y cierre de semana.' });
+      { r: '#/sup', s: '.tiles', t: 'Portada del supervisor', x: 'Planificar 5S, Estadística 5S, Plan de acción 5S, solicitudes, RCA, Planificar Partes y Cierre de semana.' });
     p.push(
       { r: '#/inicio', s: '#nav a[data-r="#/inicio"]', t: 'Inicio', x: 'Vuelve a la portada desde cualquier pantalla.' },
       { r: '#/inicio', s: '#nav a[data-r="#/mas"]', t: 'Más', x: 'Ayuda, apariencia, cuenta, sincronización, idioma y soporte.' },

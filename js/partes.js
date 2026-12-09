@@ -1,15 +1,15 @@
 // =====================================================================
 //  Parte de turno y Cierre de semana
 //  · El supervisor planifica los partes (día, turno, técnico) con OT del
-//    plan publicado desde la Excel "Seguimiento Programacion OLVEGA".
+//    plan publicado desde la Excel "Seguimiento Programación - OLVEGA".
 //  · El técnico registra horas, estado F/N/P/S, parada y comentarios, y
 //    puede añadir trabajos. El PDF se imprime y firma en papel.
 //  · Cierre de semana: plan publicado (estado en Máximo) frente a partes.
 //  Los partes se guardan en Firebase (colección "partes") 90 días.
 // =====================================================================
-import { h, toast, confirmar, pad2, isoWeek, mondayOf } from './utils.js?v=1.7.1';
-import { tr } from './i18n.js?v=1.7.1';
-import { pdfParte, SEGURIDAD_PARTE } from './pdf.js?v=1.7.1';
+import { h, toast, confirmar, pad2, isoWeek, mondayOf } from './utils.js?v=1.7.2';
+import { tr } from './i18n.js?v=1.7.2';
+import { pdfParte, SEGURIDAD_PARTE } from './pdf.js?v=1.7.2';
 
 export const TURNOS = ['Mañana', 'Tarde', 'Noche', 'Partido'];
 export const DIAS_CONSERVAR_PARTES = 90;
@@ -49,8 +49,9 @@ export function crearModuloPartes(ctx) {
   async function vistaTecnico(param) {
     if (param && param !== 'nuevo') return editor(param, 'tec');
     const hoyS = fISO(new Date());
-    const mios = (await S.db.partesUsuario(S.user.usuario)).filter(p => p.fecha >= sumarDias(hoyS, -30)).sort((a, b) => (b.fecha + b.turno).localeCompare(a.fecha + a.turno));
-    const deHoy = mios.filter(p => p.fecha === hoyS), resto = mios.filter(p => p.fecha !== hoyS);
+    const mios = (await S.db.partesUsuario(S.user.usuario)).filter(p => p.fecha >= sumarDias(hoyS, -30) && p.fecha <= sumarDias(hoyS, 7)).sort((a, b) => (b.fecha + b.turno).localeCompare(a.fecha + a.turno));
+    const deHoy = mios.filter(p => p.fecha === hoyS), resto = mios.filter(p => p.fecha < hoyS);
+    const proximos = mios.filter(p => p.fecha > hoyS).sort((a, b) => (a.fecha + a.turno).localeCompare(b.fecha + b.turno));
     const form = h('div', { class: 'card hidden' });
     const fecha = h('input', { type: 'date', value: hoyS, max: sumarDias(hoyS, 1) });
     let turno = null;
@@ -74,6 +75,7 @@ export function crearModuloPartes(ctx) {
       h('h2', {}, `Hoy · ${fechaTxt(hoyS)}`),
       deHoy.length ? deHoy.map(tarjetaParte) : h('div', { class: 'card muted' }, 'No tiene parte asignado para hoy. Puede crearlo con "+ Nuevo parte".'),
       h('button', { class: 'btn-sec btn-bloque', onclick: () => form.classList.toggle('hidden') }, '+ Nuevo parte'), form,
+      proximos.length ? [h('h2', {}, 'Próximos días'), proximos.map(tarjetaParte)] : null,
       resto.length ? [h('h2', {}, 'Últimos 30 días'), resto.map(tarjetaParte)] : null);
   }
   function nuevoParte(fecha, turno, usuario, nombre, estado) {
@@ -159,7 +161,7 @@ export function crearModuloPartes(ctx) {
         if (sup) codigo = ((await usuarios()).find(u => u.usuario === P.usuario)?.codigoMaximo || '').toUpperCase();
         else codigo = (S.user.codigoMaximo || '').toUpperCase();
       } catch (e) { return zonaPlan.replaceChildren(h('div', { class: 'card error' }, mensajeError(e))); }
-      if (!doc) return zonaPlan.replaceChildren(h('div', { class: 'aviso aviso-aviso' }, `La semana ${clave} no está publicada. En la Excel "Seguimiento Programacion OLVEGA" pulse PUBLICAR EN APP.`));
+      if (!doc) return zonaPlan.replaceChildren(h('div', { class: 'aviso aviso-aviso' }, `La semana ${clave} no está publicada. En la Excel "Seguimiento Programación - OLVEGA" pulse 4 · PUBLICAR EN APP.`));
       let soloMias = !!codigo, txt = '';
       const lista = h('div', {});
       const buscar = h('input', { type: 'search', placeholder: 'Buscar OT o descripción…', oninput: e => { txt = e.target.value.toLowerCase(); pintarL(); } });
@@ -272,7 +274,7 @@ export function crearModuloPartes(ctx) {
       }
       toast(`${n} ${tr('trabajo(s) copiados (fijos y pendientes de ayer)')}`); enrutar();
     }
-    return h('div', {}, migasSup('Partes de turno'),
+    return h('div', {}, migasSup('Planificar Partes'),
       h('div', { class: 'nav-semana' },
         h('button', { onclick: () => ir(sumarDias(fecha, -1)) }, '◀'),
         h('div', { class: 'grow' }, h('b', {}, fechaTxt(fecha)), inpF),
@@ -309,14 +311,16 @@ export function crearModuloPartes(ctx) {
     const [doc, us, resumen] = await Promise.all([S.db.leerProgramacion(clave), usuarios(), S.db.leerProgramacion(`resumen-${cy}`).catch(() => null)]);
     if (!doc) return h('div', {}, migasSup('Cierre de semana'), nav,
       h('div', { class: 'card' }, h('p', {}, `La semana ${clave} no está publicada en la app.`),
-        h('p', { class: 'muted' }, 'En la Excel "Seguimiento Programacion OLVEGA": 2 · IMPORTAR MÁXIMO y después PUBLICAR EN APP (publica la semana anterior, la actual y la siguiente).')));
-    const partes = await S.db.partesRango(doc.desde, doc.hasta);
+        h('p', { class: 'muted' }, 'En la Excel "Seguimiento Programación - OLVEGA": 2 · IMPORTAR COMPLETADAS y después 4 · PUBLICAR EN APP (publica la semana anterior, la actual y la siguiente).')));
+    const hoyS = fISO(new Date()), hastaP = [doc.hasta, sumarDias(hoyS, 7)].sort()[1];
+    const partes = await S.db.partesRango(doc.desde, hastaP);
+    const tecs = us.filter(u => u.rol === 'tecnico').sort((a, b) => a.nombre.localeCompare(b.nombre));
     const nombre = {}; us.forEach(u => { if (u.codigoMaximo) nombre[u.codigoMaximo.toUpperCase()] = u.nombre; });
     const nomTec = tec => (tec || '').split(',').map(c => nombre[c.trim().toUpperCase()] || c.trim()).filter(Boolean).join(', ');
     // último registro de cada OT en los partes de la semana
     const enParte = {};
     partes.sort((a, b) => (a.fecha + a.turno).localeCompare(b.fecha + b.turno)).forEach(p => (p.tareas || []).forEach(t => {
-      if (t.ot) enParte[t.ot.trim().toUpperCase()] = { estado: t.estado, fecha: p.fecha, tecnico: p.tecnico, comentario: t.comentario };
+      if (t.ot) enParte[t.ot.trim().toUpperCase()] = { estado: t.estado, fecha: p.fecha, turno: p.turno, tecnico: p.tecnico, comentario: t.comentario };
     }));
     const ots = (doc.ots || []).map(o => {
       const pa = enParte[(o.ot || '').toUpperCase()];
@@ -344,8 +348,43 @@ export function crearModuloPartes(ctx) {
           o.pa ? h('span', { class: 'etq ' + (o.pa.estado === 'F' ? 'ok' : o.pa.estado ? 'aviso' : ''), style: { marginLeft: '6px' } },
             `${tr('Parte')}: ${o.pa.estado || '—'} · ${fechaTxt(o.pa.fecha)} · ${o.pa.tecnico}`) : (o.cat === 'pend' ? h('span', { class: 'etq', style: { marginLeft: '6px' } }, 'Sin parte') : null)),
         o.sub === 'sincerrar' ? h('div', { class: 'aviso aviso-aviso' }, 'Finalizada según el parte: falta cerrarla en Máximo.') : null,
-        o.pa?.comentario ? h('div', { class: 'muted' }, `💬 ${o.pa.comentario}`) : null))
+        o.pa?.comentario ? h('div', { class: 'muted' }, `💬 ${o.pa.comentario}`) : null,
+        o.cat === 'pend' && o.sub !== 'sincerrar' ? panelAsignar(o) : null))
         : [h('div', { class: 'card muted' }, 'Ninguna OT en este filtro.')]));
+    }
+    // Asignar una OT pendiente a un técnico: se añade a su parte (fecha + turno); si no existe, se crea planificado.
+    function panelAsignar(o) {
+      const codigos = (o.tec || '').split(',').map(c => c.trim().toUpperCase()).filter(Boolean);
+      const porDefecto = tecs.find(u => u.codigoMaximo && codigos.includes(u.codigoMaximo.toUpperCase())) || tecs[0];
+      const zona = h('div', { class: 'asignar-ot hidden' });
+      const selT = h('select', {}, tecs.map(u => h('option', { value: u.usuario, selected: u === porDefecto }, u.nombre + (u.codigoMaximo ? ` · ${u.codigoMaximo}` : ''))));
+      const inpF = h('input', { type: 'date', value: hoyS, min: hoyS });
+      let turno = TURNOS[0];
+      const chipsT = h('div', { class: 'chips' });
+      const pintarT = () => chipsT.replaceChildren(...TURNOS.map(t => h('button', { type: 'button', class: 'chip' + (turno === t ? ' sel' : ''), onclick: () => { turno = t; pintarT(); } }, t)));
+      pintarT();
+      const btnOk = h('button', { type: 'button', class: 'btn-verde', onclick: async () => {
+        const u = tecs.find(x => x.usuario === selT.value);
+        if (!u) return toast('Elija el técnico', 'error');
+        if (!inpF.value) return toast('Elija la fecha', 'error');
+        const id = idParte(inpF.value, u.usuario, turno);
+        btnOk.disabled = true;
+        try {
+          const p = await S.db.leerParte(id) || nuevoParte(inpF.value, turno, u.usuario, u.nombre, 'planificado');
+          p.tareas = p.tareas || [];
+          if (p.tareas.some(t => (t.ot || '').trim().toUpperCase() === o.ot.toUpperCase())) { btnOk.disabled = false; return toast(`${o.ot} ${tr('ya está en ese parte')}`, 'error'); }
+          p.tareas.push({ id: nuevaId(), origen: 'plan', ot: o.ot, desc: o.desc || '', horaIni: '', horaFin: '', estado: '', parada: '', comentario: '', asignadaDesde: `Cierre ${clave}` });
+          p.actualizado = new Date().toISOString(); p.actualizadoPor = S.user.nombre;
+          await S.db.guardarParte(id, p);
+          toast(`${o.ot} → ${u.nombre} · ${fechaTxt(inpF.value)} · ${tr(turno)}`);
+          enrutar();
+        } catch (e) { btnOk.disabled = false; toast(mensajeError(e), 'error'); }
+      } }, '✔ Asignar');
+      zona.append(h('label', {}, 'Técnico'), selT, h('label', {}, 'Fecha del parte'), inpF, h('label', {}, 'Turno'), chipsT,
+        h('div', { class: 'acciones-fila' }, btnOk, h('button', { type: 'button', class: 'btn-sec', onclick: () => zona.classList.add('hidden') }, 'Cancelar')),
+        h('div', { class: 'muted' }, 'Se añade al parte de ese técnico, día y turno (si no existe, se crea como planificado). El técnico la verá en Parte de turno.'));
+      return h('div', {}, h('button', { type: 'button', class: 'btn-sec btn-peq', onclick: () => zona.classList.toggle('hidden') },
+        o.pa && !o.pa.estado ? '👷 Reasignar / asignar a otro técnico' : '👷 Asignar a un técnico'), zona);
     }
     pintarL();
     const ult = (resumen?.semanas || []).filter(s => s.estado === 'CERRADA').slice(-8);
@@ -357,7 +396,8 @@ export function crearModuloPartes(ctx) {
           h('div', { class: 'kpi' }, h('div', { class: 'v' }, pct(cump)), h('div', { class: 'l' }, `${tr('Cumplidas')} (${cump})`)),
           h('div', { class: 'kpi' }, h('div', { class: 'v', style: { color: sinCerrar ? 'var(--rojo)' : '' } }, String(sinCerrar)), h('div', { class: 'l' }, 'F en parte sin cerrar en Máximo')),
           h('div', { class: 'kpi' }, h('div', { class: 'v' }, pct(cump + sinCerrar)), h('div', { class: 'l' }, 'Previsión si se cierran en Máximo'))),
-        h('p', { class: 'muted' }, 'El estado en Máximo es el del último export publicado desde la Excel. Cerrar OT, cargar horas y cerrar la semana se hace en Máximo y en la Excel (ordenador).')),
+        h('p', { class: 'muted' }, 'El estado en Máximo es el del último export publicado desde la Excel. Cerrar OT, cargar horas y cerrar la semana se hace en Máximo y en la Excel (ordenador).'),
+        h('p', { class: 'muted' }, 'En las OT pendientes, "👷 Asignar a un técnico" la añade a su parte de turno.')),
       chips, lista,
       ult.length ? h('div', { class: 'card' }, h('h3', {}, 'Últimas semanas cerradas'),
         h('table', { class: 't' }, h('thead', {}, h('tr', {}, h('th', {}, 'Semana'), h('th', {}, 'Cumplidas'), h('th', {}, '%'))),

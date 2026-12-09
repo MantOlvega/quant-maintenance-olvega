@@ -1,19 +1,19 @@
 // =====================================================================
 //  Quant Maintenance - Olvega · aplicación principal
 // =====================================================================
-import { APP_NOMBRE } from './config.js?v=1.7.1';
-const APP_VERSION = '1.7.1';   // versión de la app (config.js ya no la define)
-import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js?v=1.7.1';
-import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js?v=1.7.1';
+import { APP_NOMBRE } from './config.js?v=1.7.2';
+const APP_VERSION = '1.7.2';   // versión de la app (config.js ya no la define)
+import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js?v=1.7.2';
+import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js?v=1.7.2';
 import { h, toast, confirmar, isoWeek, weeksInYear, weekKey, asigId, rangoSemana, pad2, fmtDate, fmtDateTime,
-  todayISO, comprimirFoto, monthOfWeek } from './utils.js?v=1.7.1';
-import { crearModuloRCA } from './rca.js?v=1.7.1';
-import { crearModuloMas } from './mas.js?v=1.7.1';
-import { iniciarTraduccion, tr } from './i18n.js?v=1.7.1';
-import { crearModuloSolicitudes } from './solicitudes.js?v=1.7.1';
-import { crearModuloPartes } from './partes.js?v=1.7.1';
-import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js?v=1.7.1';
-import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js?v=1.7.1';
+  todayISO, comprimirFoto, monthOfWeek } from './utils.js?v=1.7.2';
+import { crearModuloRCA } from './rca.js?v=1.7.2';
+import { crearModuloMas } from './mas.js?v=1.7.2';
+import { iniciarTraduccion, tr } from './i18n.js?v=1.7.2';
+import { crearModuloSolicitudes } from './solicitudes.js?v=1.7.2';
+import { crearModuloPartes } from './partes.js?v=1.7.2';
+import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js?v=1.7.2';
+import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js?v=1.7.2';
 
 const S = { db: null, user: null, sucioC: false, sucioR: false, form: null, registro: null, envio: {} };
 // Borradores (ver borrador.js): se guardan en el móvil mientras se rellena.
@@ -178,12 +178,12 @@ async function vistaSupInicio() {
     h('h1', {}, 'Supervisor'),
     h('p', { class: 'sub' }, 'Planificación y seguimiento del equipo'),
     h('div', { class: 'tiles' },
-      tile('#/sup/plan', '📅', 'Planificación', 'Calendario 5S, rotación y asignación de zonas', null, '#00C46B'),
-      tile('#/sup/stats', '📊', 'Estadísticas', 'Cumplimiento 5S por zona, semana, mes y técnico', null, '#002C5F'),
-      tile('#/sup/acciones', '📝', 'Plan de acción', 'Acciones 5S y PDF para el tablero', null, '#2494A2'),
+      tile('#/sup/plan', '📅', 'Planificar 5S', 'Calendario 5S, rotación y asignación de zonas', null, '#00C46B'),
+      tile('#/sup/stats', '📊', 'Estadística 5S', 'Cumplimiento 5S por zona, semana, mes y técnico', null, '#002C5F'),
+      tile('#/sup/acciones', '📝', 'Plan de acción 5S', 'Acciones 5S y PDF para el tablero', null, '#2494A2'),
       tile('#/sup/solicitudes', '📦', 'Solicitudes de los técnicos', 'Validar, filtrar y consultar las solicitudes de material', bSol, '#FFDC41'),
       tile('#/sup/rca', '🔍', 'RCA', 'Umbrales, registro y Pareto de paros', null, '#F53F5B'),
-      tile('#/sup/partes', '🗒', 'Partes de turno', 'Planificar el día de cada técnico y ver lo registrado', null, '#2494A2'),
+      tile('#/sup/partes', '🗒', 'Planificar Partes', 'Planificar el día de cada técnico y ver lo registrado', null, '#2494A2'),
       tile('#/sup/cierre', '🏁', 'Cierre de semana', 'Plan publicado frente a partes y estado en Máximo', null, '#00C46B')));
 }
 
@@ -200,7 +200,7 @@ function vistaInicioApp() {
       tile('#/rca', '🔍', 'RCA', 'Análisis de causa raíz de paros', null, '#2494A2'),
       tile('#/material', '📦', 'Material', 'Solicitud de material con fotos', bMat, '#FFDC41'),
       tile('#/parte', '🗒', 'Parte de turno', 'Trabajos del turno, horas y PDF para firmar', bPar, '#ADAFAF'),
-      esSup() ? tile('#/sup', '📅', 'Supervisor', 'Planificación, estadísticas, solicitudes…', bSup, '#4D4F53') : null),
+      esSup() ? tile('#/sup', '📅', 'Supervisor', 'Planificar 5S y partes, estadística, solicitudes…', bSup, '#4D4F53') : null),
     MAS.avisoRecorrido());
   const poner = (el, n, txt) => { if (n > 0) { el.textContent = txt ?? String(n); el.classList.remove('hidden'); } };
   // Avisos (no bloquean la portada)
@@ -574,7 +574,7 @@ function vistaCuenta() {
 }
 
 // ============================================================ SUPERVISOR
-const TITULOS_SUP = { plan: 'Planificación', stats: 'Estadísticas', acciones: 'Plan de acción', solicitudes: 'Solicitudes de los técnicos', rca: 'RCA', partes: 'Partes de turno', cierre: 'Cierre de semana' };
+const TITULOS_SUP = { plan: 'Planificar 5S', stats: 'Estadística 5S', acciones: 'Plan de acción 5S', solicitudes: 'Solicitudes de los técnicos', rca: 'RCA', partes: 'Planificar Partes', cierre: 'Cierre de semana' };
 function tabsSup(actual = 'plan') {
   return h('div', { class: 'migas' }, h('a', { class: 'btn btn-sec btn-peq', href: '#/sup' }, '◀ Supervisor'), h('span', { class: 'migas-t' }, TITULOS_SUP[actual || 'plan'] || ''));
 }
