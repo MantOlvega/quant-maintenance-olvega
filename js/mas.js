@@ -4,8 +4,8 @@
 //  El correo de soporte NO va en el código: lo configura un supervisor
 //  en Más → Soporte (se guarda en config/envio.soporteCorreo).
 // =====================================================================
-import { h, toast, fmtDateTime } from './utils.js?v=1.7.2';
-import { idioma, setIdioma, IDIOMAS, tema, setTema, TEMAS, tr } from './i18n.js?v=1.7.2';
+import { h, toast, fmtDateTime } from './utils.js?v=1.7.3';
+import { idioma, setIdioma, IDIOMAS, tema, setTema, TEMAS, tr } from './i18n.js?v=1.7.3';
 
 const SOPORTE = { anio: 2026, dev: 'Rodrigo Souza' };
 const DOCS = [

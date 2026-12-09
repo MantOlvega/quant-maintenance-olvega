@@ -1,19 +1,19 @@
 // =====================================================================
 //  Quant Maintenance - Olvega · aplicación principal
 // =====================================================================
-import { APP_NOMBRE } from './config.js?v=1.7.2';
-const APP_VERSION = '1.7.2';   // versión de la app (config.js ya no la define)
-import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js?v=1.7.2';
-import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js?v=1.7.2';
+import { APP_NOMBRE } from './config.js?v=1.7.3';
+const APP_VERSION = '1.7.3';   // versión de la app (config.js ya no la define)
+import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js?v=1.7.3';
+import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js?v=1.7.3';
 import { h, toast, confirmar, isoWeek, weeksInYear, weekKey, asigId, rangoSemana, pad2, fmtDate, fmtDateTime,
-  todayISO, comprimirFoto, monthOfWeek } from './utils.js?v=1.7.2';
-import { crearModuloRCA } from './rca.js?v=1.7.2';
-import { crearModuloMas } from './mas.js?v=1.7.2';
-import { iniciarTraduccion, tr } from './i18n.js?v=1.7.2';
-import { crearModuloSolicitudes } from './solicitudes.js?v=1.7.2';
-import { crearModuloPartes } from './partes.js?v=1.7.2';
-import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js?v=1.7.2';
-import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js?v=1.7.2';
+  todayISO, comprimirFoto, monthOfWeek } from './utils.js?v=1.7.3';
+import { crearModuloRCA } from './rca.js?v=1.7.3';
+import { crearModuloMas } from './mas.js?v=1.7.3';
+import { iniciarTraduccion, tr } from './i18n.js?v=1.7.3';
+import { crearModuloSolicitudes } from './solicitudes.js?v=1.7.3';
+import { crearModuloPartes } from './partes.js?v=1.7.3';
+import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js?v=1.7.3';
+import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js?v=1.7.3';
 
 const S = { db: null, user: null, sucioC: false, sucioR: false, form: null, registro: null, envio: {} };
 // Borradores (ver borrador.js): se guardan en el móvil mientras se rellena.
@@ -41,7 +41,7 @@ const hoy = () => isoWeek();
 async function iniciar() {
   document.querySelector('.topbar .logo')?.addEventListener('click', () => { if (S.user) navegar('#/inicio'); });
   RCA = crearModuloRCA({ S, pintar, navegar, vistaCompartir, tabsSup, mensajeError });
-  SOL = crearModuloSolicitudes({ S, pintar, navegar, mensajeError, enrutar });
+  SOL = crearModuloSolicitudes({ S, pintar, navegar, mensajeError, enrutar, vistaCompartir });
   PAR = crearModuloPartes({ S, pintar, navegar, esSup, enrutar, mensajeError, vistaCompartir });
   MAS = crearModuloMas({ S, pintar, navegar, enrutar, esSup, SOL, PAR, APP_VERSION, vistaCuenta, vistaUsuarios, cerrarSesion });
   iniciarTraduccion();
