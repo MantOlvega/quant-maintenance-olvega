@@ -4,8 +4,8 @@
 //  El correo de soporte NO va en el código: lo configura un supervisor
 //  en Más → Soporte (se guarda en config/envio.soporteCorreo).
 // =====================================================================
-import { h, toast, fmtDateTime } from './utils.js?v=1.0.8';
-import { idioma, setIdioma, IDIOMAS, tema, setTema, TEMAS, tr } from './i18n.js?v=1.0.8';
+import { h, toast, fmtDateTime } from './utils.js?v=1.7.6';
+import { idioma, setIdioma, IDIOMAS, tema, setTema, TEMAS, tr } from './i18n.js?v=1.7.6';
 
 const SOPORTE = { anio: 2026, dev: 'Rodrigo Souza' };
 const DOCS = [
@@ -117,7 +117,7 @@ export function crearModuloMas(ctx) {
     const nav = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /Firefox\//.test(ua) ? 'Firefox' : 'Otro';
     const so = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : 'Otro';
     return [
-      ['Aplicación', 'Quant Maintenance - Toledo'], ['Versión', APP_VERSION],
+      ['Aplicación', 'Quant Maintenance - Olvega'], ['Versión', APP_VERSION],
       ['Usuario', `${S.user.nombre} (${S.user.usuario}) · ${esSup() ? 'Supervisor' : 'Técnico'}`],
       ['Dispositivo', `${so} · ${nav}${window.matchMedia?.('(display-mode: standalone)').matches ? ' · app instalada' : ''}`],
       ['Idioma / apariencia', `${idioma()} / ${tema()}`], ['Conexión', navigator.onLine ? 'En línea' : 'Sin conexión'],
@@ -128,7 +128,7 @@ export function crearModuloMas(ctx) {
     const info = infoTecnica();
     const texto = info.map(([k, v]) => `${tr(k)}: ${tr(v)}`).join('\n');
     const correo = (S.envio && S.envio.soporteCorreo) || '';
-    const asunto = `Soporte Quant Maintenance - Toledo v${APP_VERSION}`;
+    const asunto = `Soporte Quant Maintenance - Olvega v${APP_VERSION}`;
     const cuerpo = `${tr('Describa el problema o la consulta:')}\n\n\n${tr('Pasos para reproducirlo:')}\n1.\n2.\n\n----\n${texto}`;
     const enlaceCorreo = correo ? 'mailto:' + correo + '?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(cuerpo) : null;
 
@@ -149,7 +149,7 @@ export function crearModuloMas(ctx) {
     return h('div', {}, migas('Soporte'),
       h('div', { class: 'card soporte-cab' },
         h('img', { src: 'img/quant-logo-hd.png', alt: 'Quant', class: 'logo-soporte' }),
-        h('h2', {}, 'Quant Maintenance - Toledo'),
+        h('h2', {}, 'Quant Maintenance - Olvega'),
         h('table', { class: 't' }, h('tbody', {},
           h('tr', {}, h('td', {}, 'Versión'), h('td', {}, h('b', {}, APP_VERSION))),
           h('tr', {}, h('td', {}, 'Año de creación'), h('td', {}, String(SOPORTE.anio))),
@@ -166,11 +166,11 @@ export function crearModuloMas(ctx) {
       cfg,
       h('div', { class: 'card' }, h('h3', {}, 'Información técnica de este dispositivo'),
         h('table', { class: 't' }, h('tbody', {}, info.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v)))))),
-      DOCS.length ? h('div', { class: 'card' }, h('h3', {}, 'Documentación'), enlacesDocs()) : null,
+      h('div', { class: 'card' }, h('h3', {}, 'Documentación'), enlacesDocs()),
       h('div', { class: 'card' }, h('h3', {}, 'Datos y privacidad'),
         h('ul', {},
-          h('li', {}, 'El contenido de los RCA solo está en el móvil mientras se rellena y en el PDF enviado.'),
-          h('li', {}, 'En la base de datos se guardan: usuarios, registro mínimo de RCA, solicitudes de material con sus fotos, partes de turno y el plan publicado desde la Excel.'),
+          h('li', {}, 'Las respuestas de los checklists, el registro diario y el contenido de los RCA solo están en el móvil mientras se rellenan y en el PDF enviado.'),
+          h('li', {}, 'En la base de datos se guardan: usuarios, planificación y estado del 5S, plan de acciones, registro mínimo de RCA y solicitudes de material con sus fotos.'),
           h('li', {}, 'Por seguridad, la contraseña se pide de nuevo cada 30 días en cada dispositivo.'))));
   }
 
@@ -182,11 +182,13 @@ export function crearModuloMas(ctx) {
       'El logo de Quant (arriba a la izquierda) vuelve siempre a Inicio. Su nombre (arriba a la derecha) abre Mi cuenta.',
       'Los botones "◀" de la parte superior vuelven a la pantalla anterior.',
       'Lo que rellena no se pierde al cambiar de pantalla: se guarda en el móvil hasta Finalizar o Cancelar (máximo 12 horas).'] },
-    { t: 'Registro diario · check lists', sup: false, p: [
-      'Inicio → Registro diario → elija Check list diario BACTOFUGADORA o Check list SOPLANTE.',
-      'Bactofugadora: fecha, hora, horas de trabajo del contador, nivel y aspecto del aceite. Si algo no está OK, escriba observaciones. Pulse Guardar.',
-      'Soplante: se ve la hoja de la semana como la de papel. "+ Nueva lectura": soplante, horas, ruido, temperaturas, presiones e inspección visual. Pulse Guardar lectura.',
-      'Puede corregir o borrar sus registros tocándolos, mientras el supervisor no los haya importado en la Excel ("En la Excel").'] },
+    { t: '5S · checklist de zona', sup: false, p: [
+      'Inicio → 5S: aparecen sus checklists. Solo se puede rellenar el más antiguo.',
+      'Marque OK o NOK en cada punto. Con NOK escriba la acción correctora y marque ST si ya está subsanado.',
+      'Con 📷 añada fotos. Al final pulse "Guardar y generar PDF", envíelo y pulse Finalizar.'] },
+    { t: 'Registro diario', sup: false, p: [
+      'Revise la fecha y "Día de producción". En cada sala use "Marcar todo conforme" y cambie lo no conforme.',
+      'Con "No conforme" las observaciones son obligatorias. "Concluir y generar PDF" crea un PDF de 2 páginas.'] },
     { t: 'RCA · análisis de causa raíz', sup: false, p: [
       'Indique inicio y fin del paro: la app propone RCA (desde 2 h) o RCA+ (desde 8 h).',
       'Defina el problema como un objeto + un defecto, pregunte "¿por qué?" varias veces y proponga acciones con responsable y fecha.',
@@ -204,12 +206,12 @@ export function crearModuloMas(ctx) {
       '"Enviar PDF" abre el menú del móvil para elegir WhatsApp o correo. "Finalizar" borra los datos: compruebe antes el envío.',
       'En un PC sin el botón "Enviar PDF", use "Descargar PDF" y adjúntelo.'] },
     { t: 'Supervisor', sup: true, p: [
-      'Inicio → Supervisor: Solicitudes de los técnicos, RCA, Planificar Partes y Cierre de semana.',
+      'Inicio → Supervisor: Planificar 5S, Estadística 5S, Plan de acción 5S, Solicitudes de los técnicos, RCA, Planificar Partes y Cierre de semana.',
       'Solicitudes de los técnicos: los botones de arriba filtran por estado (Por validar, Validadas, En la Excel, Entregadas, Rechazadas, Anuladas, Todas) y el buscador encuentra cualquier solicitud. Revise, complete la OT real y el centro de coste, y Valide o Rechace.',
       'Usuarios está en Más → Usuarios. Ponga a cada técnico su código de Máximo (ej. AESJALU) para enlazarlo con el plan.'] },
     { t: 'Planificar Partes y cierre de semana', sup: true, p: [
       'Supervisor → Planificar Partes: elija el día, pulse "+ Planificar parte" en cada técnico (turno) y añada trabajos fijos, libres o del plan de la semana. "Copiar pendientes de ayer" pasa lo que quedó sin finalizar.',
-      'Supervisor → Cierre de semana: plan publicado desde la Excel "Seguimiento Programación - TOLEDO" frente a los partes. "F en parte, sin cerrar en Máximo" son las OT que hay que cerrar en Máximo antes de cerrar la semana.',
+      'Supervisor → Cierre de semana: plan publicado desde la Excel "Seguimiento Programación - OLVEGA" frente a los partes. "F en parte, sin cerrar en Máximo" son las OT que hay que cerrar en Máximo antes de cerrar la semana.',
       'En una OT pendiente, "👷 Asignar a un técnico": elija técnico, fecha y turno. La OT se añade a su parte (si no existe, se crea como planificado) y el técnico la ve en Parte de turno.',
       'Los datos de Máximo llegan cuando en la Excel se pulsa 2 · IMPORTAR COMPLETADAS y 4 · PUBLICAR EN APP.'] },
     { t: 'Más', sup: false, p: [
@@ -225,21 +227,22 @@ export function crearModuloMas(ctx) {
       h('h2', {}, 'Temas de ayuda'),
       TEMAS_AYUDA.filter(x => !x.sup || esSup()).map((x, i) => h('details', { class: 'card ayuda-tema', open: i === 0 },
         h('summary', {}, x.t), h('ul', {}, x.p.map(p => h('li', {}, p))))),
-      DOCS.length ? h('div', { class: 'card' }, h('h3', {}, 'Manuales'), enlacesDocs()) : null);
+      h('div', { class: 'card' }, h('h3', {}, 'Manuales'), enlacesDocs()));
   }
 
   // ------------------------------------------------------------ recorrido guiado
   function pasosRecorrido() {
     const p = [
       { r: '#/inicio', s: '.tiles', t: 'Portada', x: 'Aquí están los apartados de trabajo. Toque una tarjeta para entrar.' },
-      { r: '#/inicio', s: '.tile[href="#/registro"]', t: 'Registro diario', x: 'Check list de la Bactofugadora y de la Soplante. El supervisor los importa en su Excel.' },
+      { r: '#/inicio', s: '.tile[href="#/5s"]', t: '5S', x: 'Sus checklists de zona. El número rojo indica cuántos tiene pendientes.' },
+      { r: '#/inicio', s: '.tile[href="#/registro"]', t: 'Registro diario', x: 'La ronda diaria de mantenimiento, con PDF de 2 páginas.' },
       { r: '#/inicio', s: '.tile[href="#/rca"]', t: 'RCA', x: 'Análisis de causa raíz de un paro, guiado paso a paso.' },
       { r: '#/inicio', s: '.tile[href="#/material"]', t: 'Material', x: 'Pida material con fotos, aunque todavía no tenga OT.' },
       { r: '#/inicio', s: '.tile[href="#/parte"]', t: 'Parte de turno', x: 'Registre los trabajos del turno y genere el PDF para firmar.' },
     ];
     if (esSup()) p.push(
       { r: '#/inicio', s: '.tile[href="#/sup"]', t: 'Supervisor', x: 'Su portada de supervisor. El número indica solicitudes por validar.' },
-      { r: '#/sup', s: '.tiles', t: 'Portada del supervisor', x: 'Solicitudes, RCA, Planificar Partes y Cierre de semana.' });
+      { r: '#/sup', s: '.tiles', t: 'Portada del supervisor', x: 'Planificar 5S, Estadística 5S, Plan de acción 5S, solicitudes, RCA, Planificar Partes y Cierre de semana.' });
     p.push(
       { r: '#/inicio', s: '#nav a[data-r="#/inicio"]', t: 'Inicio', x: 'Vuelve a la portada desde cualquier pantalla.' },
       { r: '#/inicio', s: '#nav a[data-r="#/mas"]', t: 'Más', x: 'Ayuda, apariencia, cuenta, sincronización, idioma y soporte.' },
@@ -255,7 +258,7 @@ export function crearModuloMas(ctx) {
     return null;
   }
   function iniciarRecorrido() {
-    try { localStorage.setItem('qmt_tour_' + S.user.usuario, '1'); } catch { }
+    try { localStorage.setItem('qmo_tour_' + S.user.usuario, '1'); } catch { }
     const pasos = pasosRecorrido();
     let i = 0, objetivo = null;
     const capa = h('div', { class: 'tour-capa' });
@@ -294,13 +297,13 @@ export function crearModuloMas(ctx) {
   // Aviso en la portada la primera vez que el usuario entra en este dispositivo
   function avisoRecorrido() {
     let visto = true;
-    try { visto = !!localStorage.getItem('qmt_tour_' + S.user.usuario); } catch { }
+    try { visto = !!localStorage.getItem('qmo_tour_' + S.user.usuario); } catch { }
     if (visto) return null;
     const c = h('div', { class: 'card aviso-tour' },
       h('b', {}, '¿Primera vez en la app?'), h('p', { class: 'muted' }, 'Le mostramos en un minuto cómo moverse por ella.'),
       h('div', { class: 'acciones-fila' },
         h('button', { class: 'btn-verde btn-peq', onclick: () => { c.remove(); iniciarRecorrido(); } }, '▶ Ver recorrido'),
-        h('button', { class: 'btn-sec btn-peq', onclick: () => { try { localStorage.setItem('qmt_tour_' + S.user.usuario, '1'); } catch { } c.remove(); } }, 'Ahora no')));
+        h('button', { class: 'btn-sec btn-peq', onclick: () => { try { localStorage.setItem('qmo_tour_' + S.user.usuario, '1'); } catch { } c.remove(); } }, 'Ahora no')));
     return c;
   }
 

@@ -2,9 +2,9 @@
 //  PDF del RCA (nivel 2) y RCA+ (nivel 3). A4 vertical, logos Quant / Tgt / Ólvega,
 //  fotos insertadas al final de cada apartado.
 // =====================================================================
-import { C, logos, precargarLogos, nuevoDoc, logo, pies, aArchivo } from './pdf.js?v=1.0.8';
-import { fmtDate, fmtDateTime } from './utils.js?v=1.0.8';
-import { ISHIKAWA, SEGUIMIENTO_SEMANAS, NIVELES } from './rca-data.js?v=1.0.8';
+import { C, logos, precargarLogos, nuevoDoc, logo, pies, aArchivo } from './pdf.js?v=1.7.6';
+import { fmtDate, fmtDateTime } from './utils.js?v=1.7.6';
+import { ISHIKAWA, SEGUIMIENTO_SEMANAS, NIVELES } from './rca-data.js?v=1.7.6';
 
 // Helvetica estándar solo admite WinAnsi: se sustituyen flechas, emojis, etc.
 const WINANSI_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
@@ -27,6 +27,10 @@ export async function pdfRCA({ R, id, horas, tecnico, raices, acciones, calidad,
     const p = doc.getCurrentPageInfo().pageNumber;
     if (conCab.has(p)) return; conCab.add(p);
     logo(doc, L.quant, M, 7, 10);
+    const hO = 13, wO = hO * L.olvega.w / L.olvega.h;
+    doc.addImage(L.olvega.data, 'PNG', W - M - wO, 5, wO, hO, 'olvega', 'FAST');
+    const hT = 11, wT = hT * L.tgt.w / L.tgt.h;
+    doc.addImage(L.tgt.data, 'PNG', W - M - wO - 4 - wT, 6, wT, hT, 'tgt', 'FAST');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5); doc.setTextColor(...C.azul);
     doc.text(t(titulo), M, 24);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...C.gris);

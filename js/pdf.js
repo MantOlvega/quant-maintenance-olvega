@@ -1,10 +1,10 @@
 // =====================================================================
 //  Generación de PDF (jsPDF + AutoTable, en el propio móvil).
 // =====================================================================
-import { cargarImagen, fmtDate, fmtDateTime, rangoSemana, pad2, weeksInYear } from './utils.js?v=1.0.8';
-import { ZONAS, REGISTRO, ESCALA, MESES } from './data.js?v=1.0.8';
-import { APP_NOMBRE } from './config.js?v=1.0.8';
-import { envolverPDF } from './i18n.js?v=1.0.8';
+import { cargarImagen, fmtDate, fmtDateTime, rangoSemana, pad2, weeksInYear } from './utils.js?v=1.7.6';
+import { ZONAS, REGISTRO, ESCALA, MESES } from './data.js?v=1.7.6';
+import { APP_NOMBRE } from './config.js?v=1.7.6';
+import { envolverPDF } from './i18n.js?v=1.7.6';
 
 export const C = {
   azul: [0, 44, 95], verde: [0, 196, 107], rojo: [245, 63, 91], amarillo: [255, 220, 65],
@@ -29,8 +29,8 @@ export function cargarLibsPDF() {
 export async function precargarLogos() {
   await cargarLibsPDF();
   if (LOGOS) return LOGOS;
-  const quant = await cargarImagen('img/quant-logo-hd.png');
-  LOGOS = { quant };   // Toledo: solo logo Quant
+  const [quant, tgt, olvega] = await Promise.all(['img/quant-logo-hd.png', 'img/tgt.png', 'img/olvega.png'].map(cargarImagen));
+  LOGOS = { quant, tgt, olvega };
   return LOGOS;
 }
 
@@ -190,6 +190,10 @@ export async function pdfRegistro({ fecha, tecnico, produccion, respuestas, obsG
 function cabRegistro(doc, fecha, tecnico) {
   const W = 210;
   logo(doc, LOGOS.quant, 10, 7, 10);
+  const hO = 14, wO = hO * LOGOS.olvega.w / LOGOS.olvega.h;
+  doc.addImage(LOGOS.olvega.data, 'PNG', W - 10 - wO, 5, wO, hO, undefined, 'FAST');
+  const hT = 12, wT = hT * LOGOS.tgt.w / LOGOS.tgt.h;
+  doc.addImage(LOGOS.tgt.data, 'PNG', W - 14 - wO - wT, 6, wT, hT, undefined, 'FAST');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...C.azul);
   doc.text('REGISTRO DIARIO MANTENIMIENTO', 10, 25);
   doc.setFontSize(8.5); doc.setTextColor(...C.negro);
@@ -424,6 +428,10 @@ export async function pdfParte(p) {
   const [yy, mm, dd] = p.fecha.split('-').map(Number);
   const fecha = new Date(yy, mm - 1, dd);
   logo(doc, LOGOS.quant, 10, 7, 10);
+  const hO = 13, wO = hO * LOGOS.olvega.w / LOGOS.olvega.h;
+  doc.addImage(LOGOS.olvega.data, 'PNG', W - 10 - wO, 5, wO, hO, undefined, 'FAST');
+  const hT = 11, wT = hT * LOGOS.tgt.w / LOGOS.tgt.h;
+  doc.addImage(LOGOS.tgt.data, 'PNG', W - 14 - wO - wT, 6, wT, hT, undefined, 'FAST');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...C.azul);
   doc.text('INFORME DE TURNO', 75, 12);
   doc.setFontSize(9.5); doc.setTextColor(...C.negro);
