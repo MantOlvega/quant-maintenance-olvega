@@ -5,7 +5,7 @@
 //  Se borran al Finalizar, Cancelar, Borrar formulario, Cerrar sesión
 //  o automáticamente pasadas CADUCIDAD_H horas. No se envían a ningún servidor.
 // =====================================================================
-const DB = 'quant-olvega', ST = 'borradores';
+const DB = 'quant-toledo', ST = 'borradores';
 export const CADUCIDAD_H = 12;
 
 let _db = null;

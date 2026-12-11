@@ -1,20 +1,22 @@
 // =====================================================================
-//  Quant Maintenance - Olvega · aplicación principal
+//  Quant Maintenance - Toledo · aplicación principal
 // =====================================================================
-import { APP_NOMBRE } from './config.js?v=1.7.5';
-const APP_VERSION = '1.7.5';   // versión de la app (config.js ya no la define)
-import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js?v=1.7.5';
-import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js?v=1.7.5';
+import { APP_NOMBRE } from './config.js?v=1.0.8';
+const APP_VERSION = '1.0.8';   // versión de la app (config.js ya no la define)
+import { crearFirebaseDB, crearDemoDB, firebaseConfigurado, mensajeError, usuarioValido } from './db.js?v=1.0.8';
+import { ZONAS, REGISTRO, GRUPOS_ROTACION, ESCALA, MESES } from './data.js?v=1.0.8';
 import { h, toast, confirmar, isoWeek, weeksInYear, weekKey, asigId, rangoSemana, pad2, fmtDate, fmtDateTime,
-  todayISO, comprimirFoto, monthOfWeek } from './utils.js?v=1.7.5';
-import { crearModuloRCA } from './rca.js?v=1.7.5';
-import { crearModuloMas } from './mas.js?v=1.7.5';
-import { iniciarTraduccion, tr } from './i18n.js?v=1.7.5';
-import { crearModuloSolicitudes } from './solicitudes.js?v=1.7.5';
-import { crearModuloPartes } from './partes.js?v=1.7.5';
-import { crearModuloPermisos } from './permisos.js?v=1.7.5';
-import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js?v=1.7.5';
-import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js?v=1.7.5';
+  todayISO, comprimirFoto, monthOfWeek } from './utils.js?v=1.0.8';
+import { crearModuloRCA } from './rca.js?v=1.0.8';
+import { crearModuloMas } from './mas.js?v=1.0.8';
+import { iniciarTraduccion, tr } from './i18n.js?v=1.0.8';
+import { crearModuloSolicitudes } from './solicitudes.js?v=1.0.8';
+import { crearModuloPartes } from './partes.js?v=1.0.8';
+import { crearModuloPermisos } from './permisos.js?v=1.0.8';
+import { crearModuloAlmacen } from './almacen.js?v=1.0.8';
+import { crearModuloChecklists } from './checklists.js?v=1.0.8';
+import { guardarDiferido, leerBorrador, borrarBorrador, cancelarDiferido } from './borrador.js?v=1.0.8';
+import { pdfChecklist, pdfRegistro, pdfCumplimiento, pdfPlanAcciones, precargarLogos } from './pdf.js?v=1.0.8';
 
 const S = { db: null, user: null, sucioC: false, sucioR: false, form: null, registro: null, envio: {} };
 // Borradores (ver borrador.js): se guardan en el móvil mientras se rellena.
@@ -23,12 +25,16 @@ const sucioC = () => { S.sucioC = true; guardarDiferido(kC(), () => S.form); };
 const sucioR = () => { S.sucioR = true; guardarDiferido(kR(), () => S.registro); };
 function limpiarC() { if (S.user) { cancelarDiferido(kC()); borrarBorrador(kC()); } S.form = null; S.sucioC = false; }
 function limpiarR() { if (S.user) { cancelarDiferido(kR()); borrarBorrador(kR()); } S.registro = null; S.sucioR = false; }
-const RUTA_KEY = 'qmo_ruta';
+const RUTA_KEY = 'qmt_ruta';
+// Toledo: 5S y el registro diario de Olvega desactivados (el 5S se activará con la check list de Toledo)
+const MOD_5S = false, MOD_REGISTRO_OLVEGA = false;
 let RCA = null;   // módulo RCA (se crea en iniciar)
 let SOL = null;   // módulo solicitud de material
 let MAS = null;
-let PAR = null;   // parte de turno y cierre de semana   // apartado Más (ayuda, apariencia, idioma, soporte, sincronización)
+let PAR = null;
 let PER = null;   // permisos de trabajo TGT
+let ALM = null;   // almacén de repuestos
+let CHK = null;   // registro diario Toledo (check lists)   // parte de turno y cierre de semana   // apartado Más (ayuda, apariencia, idioma, soporte, sincronización)
 const DIAS_CLAVE = 30;   // cada cuántos días se exige volver a escribir la contraseña
 function recordarRuta(r) { try { localStorage.setItem(RUTA_KEY, JSON.stringify({ r, ts: Date.now() })); } catch { } }
 function rutaRecordada() {
@@ -44,8 +50,10 @@ async function iniciar() {
   document.querySelector('.topbar .logo')?.addEventListener('click', () => { if (S.user) navegar('#/inicio'); });
   RCA = crearModuloRCA({ S, pintar, navegar, vistaCompartir, tabsSup, mensajeError });
   SOL = crearModuloSolicitudes({ S, pintar, navegar, mensajeError, enrutar, vistaCompartir });
+  CHK = crearModuloChecklists({ S, navegar, esSup, mensajeError });
   PAR = crearModuloPartes({ S, pintar, navegar, esSup, enrutar, mensajeError, vistaCompartir });
-  PER = crearModuloPermisos({ S, pintar, navegar, vistaCompartir, mensajeError, esSup, PLANTA: 'Ólvega' });
+  PER = crearModuloPermisos({ S, pintar, navegar, vistaCompartir, mensajeError, esSup, PLANTA: 'Toledo' });
+  ALM = crearModuloAlmacen({ S, pintar, navegar, vistaCompartir, mensajeError, esSup, PLANTA: 'Toledo' });
   MAS = crearModuloMas({ S, pintar, navegar, enrutar, esSup, SOL, PAR, APP_VERSION, vistaCuenta, vistaUsuarios, cerrarSesion });
   iniciarTraduccion();
   const demo = new URLSearchParams(location.search).has('demo');
@@ -77,7 +85,7 @@ async function iniciar() {
     if (br && !S.registro) { S.registro = br; S.sucioR = true; }
     if (bc || br || brca || bsol) toast('Se ha recuperado un formulario sin terminar', 'ok', 4000);
     if (!location.hash || location.hash === '#/login' || location.hash === '#') {
-      const destino = bc ? `#/5s/check/${bc.id}` : br ? '#/registro' : brca ? '#/rca' : bsol ? '#/material/nueva' : '#/inicio';
+      const destino = bc && MOD_5S ? `#/5s/check/${bc.id}` : br && MOD_REGISTRO_OLVEGA ? '#/registro' : brca ? '#/rca' : bsol ? '#/material/nueva' : '#/inicio';
       navegar(destino);
     } else enrutar();
   });
@@ -140,6 +148,8 @@ async function enrutar() {
   try {
     const [, a, b, c] = r.split('/');
     if (a === 'inicio') return pintarSi(vistaInicioApp());
+    if (a === '5s' && !MOD_5S) return navegar('#/inicio');
+    if (a === 'registro' && !MOD_REGISTRO_OLVEGA) return pintarSi(await CHK.vista(b, c));
     if (a === '5s' && b === 'check') return pintarSi(await vistaChecklist(c));
     if (a === '5s') return pintarSi(await vista5S());
     if (a === 'registro') return pintarSi(vistaRegistro());
@@ -147,6 +157,7 @@ async function enrutar() {
     if (a === 'material') return pintarSi(await SOL.vistaMaterial(b, c));
     if (a === 'parte') return pintarSi(await PAR.vistaTecnico(b));
     if (a === 'permisos') return pintarSi(await PER.vista(b, c));
+    if (a === 'almacen') return pintarSi(await ALM.vista(b, c));
     if (a === 'cuenta') return navegar('#/mas/cuenta');
     if (a === 'mas') return pintarSi(await MAS.vista(b));
     if (a === 'sup' && esSup()) {
@@ -161,6 +172,7 @@ async function enrutar() {
       if (b === 'acciones') return pintarSi(tabs, await vistaAcciones());
       if (b === 'rca') return pintarSi(tabs, await RCA.vistaSupRCA(c));
       if (b === 'solicitudes') return pintarSi(tabs, await SOL.vistaSupSolicitudes(c));
+      if (!MOD_5S) return navegar('#/sup');
       return pintarSi(tabs, await vistaPlan(c));
     }
     location.hash = '#/inicio';
@@ -184,9 +196,9 @@ async function vistaSupInicio() {
     h('h1', {}, 'Supervisor'),
     h('p', { class: 'sub' }, 'Planificación y seguimiento del equipo'),
     h('div', { class: 'tiles' },
-      tile('#/sup/plan', '📅', 'Planificar 5S', 'Calendario 5S, rotación y asignación de zonas', null, '#00C46B'),
+      MOD_5S ? [tile('#/sup/plan', '📅', 'Planificar 5S', 'Calendario 5S, rotación y asignación de zonas', null, '#00C46B'),
       tile('#/sup/stats', '📊', 'Estadística 5S', 'Cumplimiento 5S por zona, semana, mes y técnico', null, '#002C5F'),
-      tile('#/sup/acciones', '📝', 'Plan de acción 5S', 'Acciones 5S y PDF para el tablero', null, '#2494A2'),
+      tile('#/sup/acciones', '📝', 'Plan de acción 5S', 'Acciones 5S y PDF para el tablero', null, '#2494A2')] : null,
       tile('#/sup/solicitudes', '📦', 'Solicitudes de los técnicos', 'Validar, filtrar y consultar las solicitudes de material', bSol, '#FFDC41'),
       tile('#/sup/rca', '🔍', 'RCA', 'Umbrales, registro y Pareto de paros', null, '#F53F5B'),
       tile('#/sup/partes', '🗒', 'Planificar Partes', 'Planificar el día de cada técnico y ver lo registrado', null, '#2494A2'),
@@ -197,22 +209,24 @@ async function vistaSupInicio() {
 function vistaInicioApp() {
   const { year, week } = hoy();
   const badge = () => h('span', { class: 'badge hidden' });
-  const b5s = badge(), bMat = badge(), bSup = badge(), bPar = badge(), bPer = badge();
+  const b5s = badge(), bMat = badge(), bSup = badge(), bPar = badge(), bPer = badge(), bAlm = badge();
   const vista = h('div', {},
     h('h1', {}, `Hola, ${S.user.nombre.split(' ')[0]}`),
     h('p', { class: 'sub' }, `${APP_NOMBRE} · semana W${pad2(week)}/${year}`),
     h('div', { class: 'tiles' },
-      tile('#/5s', '✓', '5S', 'Checklists de zona asignados', b5s, '#00C46B'),
-      tile('#/registro', '📋', 'Registro diario', 'Ronda diaria de mantenimiento', null, '#002C5F'),
+      MOD_5S ? tile('#/5s', '✓', '5S', 'Checklists de zona asignados', b5s, '#00C46B') : null,
+      MOD_REGISTRO_OLVEGA ? tile('#/registro', '📋', 'Registro diario', 'Ronda diaria de mantenimiento', null, '#002C5F')
+        : tile('#/registro', '📋', 'Registro diario', 'Check list Bactofugadora y Soplante', null, '#002C5F'),
       tile('#/rca', '🔍', 'RCA', 'Análisis de causa raíz de paros', null, '#2494A2'),
       tile('#/material', '📦', 'Material', 'Solicitud de material con fotos', bMat, '#FFDC41'),
       tile('#/parte', '🗒', 'Parte de turno', 'Trabajos del turno, horas y PDF para firmar', bPar, '#ADAFAF'),
       tile('#/permisos', '🦺', 'Permisos de Trabajo', 'Caliente, LOTO, altura y espacios confinados', bPer, '#C00000'),
-      esSup() ? tile('#/sup', '📅', 'Supervisor', 'Planificar 5S y partes, estadística, solicitudes…', bSup, '#4D4F53') : null),
+      tile('#/almacen', '🗄', 'Almacén', 'Repuestos: buscar, retirar para OT con QR, altas', bAlm, '#2494A2'),
+      esSup() ? tile('#/sup', '📅', 'Supervisor', 'Planificar partes, cierre de semana, solicitudes…', bSup, '#4D4F53') : null),
     MAS.avisoRecorrido());
   const poner = (el, n, txt) => { if (n > 0) { el.textContent = txt ?? String(n); el.classList.remove('hidden'); } };
   // Avisos (no bloquean la portada)
-  S.db.asignacionesUsuario(S.user.usuario).then(l => {
+  if (MOD_5S) S.db.asignacionesUsuario(S.user.usuario).then(l => {
     const k = weekKey(year, week);
     poner(b5s, l.filter(a => a.estado === 'pendiente' && weekKey(a.year, a.week) <= k).length);
   }).catch(() => {});
@@ -220,6 +234,7 @@ function vistaInicioApp() {
   if (esSup()) S.db.solicitudesPorEstado(['pendiente']).then(l => poner(bSup, l.length)).catch(() => {});
   PAR.pendientesHoy().then(n => poner(bPar, n)).catch(() => {});
   PER.abiertosUsuario().then(n => poner(bPer, n)).catch(() => {});
+  if (esSup()) ALM.bajoMinimo().then(n => poner(bAlm, n)).catch(() => {});
   return vista;
 }
 
@@ -238,19 +253,20 @@ async function vistaLogin(errInicial) {
   S.db.inicializado().then(inic => { if (!inic) cajaInicial.replaceWith(h('div', { class: 'card' }, h('h3', {}, 'Configuración inicial'),
     h('p', { class: 'muted' }, 'No existe ningún supervisor todavía. Cree el primero (solo se puede hacer una vez).'),
     h('button', { class: 'btn-verde btn-bloque', onclick: () => pintar(vistaPrimerSupervisor()) }, 'Crear primer supervisor'))); }).catch(() => {});
-  const u = h('input', { autocomplete: 'username', autocapitalize: 'none', placeholder: 'ej. jlumbreras' });
+  const u = h('input', { autocomplete: 'username', autocapitalize: 'none', placeholder: 'ej. rsouza (sin @)' });
   const p = h('input', { type: 'password', autocomplete: 'current-password' });
   const err = h('div', { class: 'error' }, errInicial || '');
   const btn = h('button', { class: 'btn-bloque', type: 'submit' }, 'Entrar');
   const form = h('form', { onsubmit: async e => {
     e.preventDefault(); err.textContent = ''; btn.disabled = true;
+    if (u.value.includes('@')) { err.textContent = 'Escriba solo su nombre de usuario (ej. rsouza), no un correo electrónico.'; btn.disabled = false; return; }
     try { await S.db.login(u.value.trim(), p.value); } catch (x) { err.textContent = mensajeError(x); }
     btn.disabled = false;
   } }, h('label', {}, 'Usuario'), u, h('label', {}, 'Contraseña'), p, btn, err);
   return h('div', { class: 'login' },
     h('div', { class: 'card' },
       h('img', { src: 'img/quant-logo-hd.png', class: 'logo-grande', alt: 'Quant' }),
-      h('h1', {}, APP_NOMBRE), h('p', { class: 'sub' }, '5S · Registro diario de mantenimiento'), form),
+      h('h1', {}, APP_NOMBRE), h('p', { class: 'sub' }, 'Material · Parte de turno · RCA'), form),
     cajaInicial,
     h('p', { class: 'muted', style: { textAlign: 'center' } }, `v${APP_VERSION}`));
 }

@@ -1,19 +1,19 @@
 // =====================================================================
 //  Parte de turno y Cierre de semana
 //  · El supervisor planifica los partes (día, turno, técnico) con OT del
-//    plan publicado desde la Excel "Seguimiento Programación - OLVEGA".
+//    plan publicado desde la Excel "Seguimiento Programación - TOLEDO".
 //  · El técnico registra horas, estado F/N/P/S, parada y comentarios, y
 //    puede añadir trabajos. El PDF se imprime y firma en papel.
 //  · Cierre de semana: plan publicado (estado en Máximo) frente a partes.
 //  Los partes se guardan en Firebase (colección "partes") 90 días.
 // =====================================================================
-import { h, toast, confirmar, pad2, isoWeek, mondayOf } from './utils.js?v=1.7.5';
-import { tr } from './i18n.js?v=1.7.5';
-import { pdfParte, SEGURIDAD_PARTE } from './pdf.js?v=1.7.5';
+import { h, toast, confirmar, pad2, isoWeek, mondayOf } from './utils.js?v=1.0.8';
+import { tr } from './i18n.js?v=1.0.8';
+import { pdfParte, SEGURIDAD_PARTE } from './pdf.js?v=1.0.8';
 
 export const TURNOS = ['Mañana', 'Tarde', 'Noche', 'Partido'];
 export const DIAS_CONSERVAR_PARTES = 90;
-const FIJAS = ['PREVENTIVOS', 'DEPURADORA + REGISTRO DIARIO', 'TRABAJOS TURNO'];
+const FIJAS = ['PREVENTIVOS', 'REGISTRO DIARIO (BACTOFUGADORA / SOPLANTE)', 'TRABAJOS TURNO'];
 const ESTADOS_OT = [['F', 'Finalizado', 'ok'], ['N', 'No realizado', 'mal'], ['P', 'Pendiente', 'aviso'], ['S', 'En seguimiento', 'info']];
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
@@ -161,7 +161,7 @@ export function crearModuloPartes(ctx) {
         if (sup) codigo = ((await usuarios()).find(u => u.usuario === P.usuario)?.codigoMaximo || '').toUpperCase();
         else codigo = (S.user.codigoMaximo || '').toUpperCase();
       } catch (e) { return zonaPlan.replaceChildren(h('div', { class: 'card error' }, mensajeError(e))); }
-      if (!doc) return zonaPlan.replaceChildren(h('div', { class: 'aviso aviso-aviso' }, `La semana ${clave} no está publicada. En la Excel "Seguimiento Programación - OLVEGA" pulse 4 · PUBLICAR EN APP.`));
+      if (!doc) return zonaPlan.replaceChildren(h('div', { class: 'aviso aviso-aviso' }, `La semana ${clave} no está publicada. En la Excel "Seguimiento Programación - TOLEDO" pulse 4 · PUBLICAR EN APP.`));
       let soloMias = !!codigo, txt = '';
       const lista = h('div', {});
       const buscar = h('input', { type: 'search', placeholder: 'Buscar OT o descripción…', oninput: e => { txt = e.target.value.toLowerCase(); pintarL(); } });
@@ -311,7 +311,7 @@ export function crearModuloPartes(ctx) {
     const [doc, us, resumen] = await Promise.all([S.db.leerProgramacion(clave), usuarios(), S.db.leerProgramacion(`resumen-${cy}`).catch(() => null)]);
     if (!doc) return h('div', {}, migasSup('Cierre de semana'), nav,
       h('div', { class: 'card' }, h('p', {}, `La semana ${clave} no está publicada en la app.`),
-        h('p', { class: 'muted' }, 'En la Excel "Seguimiento Programación - OLVEGA": 2 · IMPORTAR COMPLETADAS y después 4 · PUBLICAR EN APP (publica la semana anterior, la actual y la siguiente).')));
+        h('p', { class: 'muted' }, 'En la Excel "Seguimiento Programación - TOLEDO": 2 · IMPORTAR COMPLETADAS y después 4 · PUBLICAR EN APP (publica la semana anterior, la actual y la siguiente).')));
     const hoyS = fISO(new Date()), hastaP = [doc.hasta, sumarDias(hoyS, 7)].sort()[1];
     const partes = await S.db.partesRango(doc.desde, hastaP);
     const tecs = us.filter(u => u.rol === 'tecnico').sort((a, b) => a.nombre.localeCompare(b.nombre));
