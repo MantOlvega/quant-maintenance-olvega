@@ -5,8 +5,8 @@
 //  Leído con la cámara del móvil abre la app con el artículo cargado en un
 //  movimiento; leído desde la app, añade el artículo al movimiento.
 // =====================================================================
-import qrcode from '../lib/qrcode.mjs?v=1.7.6';
-import { h, toast } from './utils.js?v=1.7.6';
+import qrcode from '../lib/qrcode.mjs?v=1.7.7';
+import { h, toast } from './utils.js?v=1.7.7';
 
 export const urlQR = id => `${location.origin}${location.pathname}#/almacen/qr/${encodeURIComponent(id)}`;
 // Texto leído → id del artículo (acepta la URL completa o solo el código)
